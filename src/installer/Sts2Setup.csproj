@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 目标 .NET Framework 4.8：Win10/11 自带，安装器本身不需要用户装任何运行时 -->
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>StS2Setup</AssemblyName>
+    <RootNamespace>StS2Setup</RootNamespace>
+    <Version>1.9.27</Version>
+    <LangVersion>latest</LangVersion>
+    <DebugType>none</DebugType>
+    <ApplicationIcon>StS2Setup.ico</ApplicationIcon>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- net48 下这几个不是默认引用的：zip 解压 + dynamic 建快捷方式都要用 -->
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="Microsoft.CSharp" />
+  </ItemGroup>
+
+  <!-- 没有本机 .NET Framework 目标包时用这个包补上引用程序集（只在编译期用） -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- 要安装的文件：StS2启动器-<版本> 目录打成的 zip -->
+  <ItemGroup>
+    <EmbeddedResource Include="payload.zip">
+      <LogicalName>payload.zip</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>

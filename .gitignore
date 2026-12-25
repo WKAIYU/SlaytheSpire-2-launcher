@@ -1,0 +1,21 @@
+# 构建产物
+bin/
+obj/
+publish/
+*.user
+*.suo
+.vs/
+
+# 安装器载荷（由发布目录打包生成）
+src/installer/payload.zip
+
+# 测试临时目录与日志
+src/tests/real_sandbox/
+src/tests/sandbox_game/
+src/tests/drvbin/
+src/tests/pkgbin/
+src/tests/savebin/
+src/tests/sts2_launcher_backup/
+src/tests/sts2_launcher_saves/
+src/tests/@AutomationLog.txt
+*.log

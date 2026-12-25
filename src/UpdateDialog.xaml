@@ -1,0 +1,96 @@
+<Window x:Class="Sts2Launcher.UpdateDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Sts2Launcher"
+        Title="发现新版本"
+        Width="460" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        Background="Transparent" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType"
+        FontFamily="Microsoft YaHei UI, Segoe UI, sans-serif">
+
+    <Border Margin="16" Background="{StaticResource AppBg}" BorderBrush="#C2CEDD" BorderThickness="1"
+            CornerRadius="10">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="6" Direction="270" Opacity="0.30" Color="#1C2532" />
+        </Border.Effect>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 标题栏：与启动器一致（白底 + ∇ logo + 固定尺寸关闭按钮） -->
+            <Border Grid.Row="0" Background="White" CornerRadius="9,9,0,0"
+                    BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"
+                    MouseLeftButtonDown="TitleBar_MouseDown">
+                <Grid Margin="16,0" Height="44">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="20" Height="20" CornerRadius="5" Background="{StaticResource AppLogoBrush}"
+                                Margin="0,0,8,0">
+                            <TextBlock Text="&#x2207;" Foreground="White" FontSize="13" FontWeight="SemiBold"
+                                       FontFamily="Cambria, Times New Roman, Georgia, serif"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock x:Name="TitleText" Text="发现新版本" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{StaticResource Text}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button x:Name="BtnClose" Style="{StaticResource CloseButton}"
+                            Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Click="BtnClose_Click" ToolTip="关闭">
+                        <Path Width="12" Height="12" Data="{StaticResource IpClose}"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.2" Stretch="Uniform" Fill="Transparent"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- 主体 -->
+            <StackPanel Grid.Row="1" Margin="20,16,20,18">
+                <TextBlock x:Name="HeadText" Text="" FontSize="13.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="当前版本" FontSize="11.5"
+                               Foreground="{StaticResource SubText}" Margin="0,0,12,0" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="LocalText" Text="" FontSize="11.5"
+                               Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" x:Name="RemoteLabelText" Text="站点版本" FontSize="11.5"
+                               Foreground="{StaticResource SubText}" Margin="0,6,12,0" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="RemoteText" Text="" FontSize="11.5"
+                               Foreground="{StaticResource Text}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                </Grid>
+
+                <TextBlock x:Name="SiteText" Text="" FontSize="11" Foreground="{StaticResource SubText}"
+                           Margin="0,10,0,0" TextWrapping="Wrap" />
+
+                <TextBlock x:Name="StatusText" Text="" FontSize="11.5" Foreground="{StaticResource SubText}"
+                           Margin="0,12,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+
+                <Grid Margin="0,18,0,0">
+                    <Button x:Name="BtnOriginal" Content="在源站查看" Style="{StaticResource GhostButton}"
+                            HorizontalAlignment="Left" Width="104" Height="30"
+                            Click="BtnOriginal_Click" ToolTip="在浏览器打开这个 Mod 的原始页面（补给站跳到 Steam 创意工坊）" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="BtnLater" Content="稍后" Style="{StaticResource GhostButton}"
+                                Click="BtnLater_Click" Width="88" Height="30" />
+                        <Button x:Name="BtnDownload" Content="直接下载" Style="{StaticResource PrimaryButton}"
+                                Click="BtnDownload_Click" Margin="10,0,0,0" Width="100" Height="30" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

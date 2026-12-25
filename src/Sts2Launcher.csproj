@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Sts2Launcher</AssemblyName>
+    <RootNamespace>Sts2Launcher</RootNamespace>
+    <Version>1.9.27</Version>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- 单文件发布默认不打包原生 DLL；WebView2Loader.dll 必须嵌入，否则点登录时报
+         "Unable to load DLL 'WebView2Loader.dll'" -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <EnableDefaultApplicationDefinition>true</EnableDefaultApplicationDefinition>
+    <ApplicationIcon>Sts2Launcher.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <!-- tests/ 是独立的验证工程，installer/ 是独立的安装器工程，源码都不能进启动器编译 -->
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+    <None Remove="tests/**" />
+    <Content Remove="tests/**" />
+    <EmbeddedResource Remove="tests/**" />
+    <Compile Remove="installer/**/*.cs" />
+    <Page Remove="installer/**/*.xaml" />
+    <None Remove="installer/**" />
+    <Content Remove="installer/**" />
+    <EmbeddedResource Remove="installer/**" />
+  </ItemGroup>
+
+  <!-- 启动器图标：龙猫蓝圆角方块 + 居中 nabla 算子（LaTeX 风格衬线字体） -->
+  <ItemGroup>
+    <Resource Include="Sts2Launcher.ico" />
+  </ItemGroup>
+
+  <!-- 联机补丁（SteamFix 新版）：随启动器打包，设置里一键启用 / 关闭时从资源里写出去 -->
+  <ItemGroup>
+    <EmbeddedResource Include="onlinepatch\winmm.dll" LogicalName="onlinepatch/winmm.dll" />
+    <EmbeddedResource Include="onlinepatch\winmm.txt" LogicalName="onlinepatch/winmm.txt" />
+    <EmbeddedResource Include="onlinepatch\SteamFix64.dll" LogicalName="onlinepatch/SteamFix64.dll" />
+    <EmbeddedResource Include="onlinepatch\SteamFix.ini" LogicalName="onlinepatch/SteamFix.ini" />
+    <EmbeddedResource Include="onlinepatch\Sts2NetFix.dll" LogicalName="onlinepatch/Sts2NetFix.dll" />
+    <EmbeddedResource Include="onlinepatch\data_sts2_windows_x86_64\steam_api64.dll" LogicalName="onlinepatch/data_sts2_windows_x86_64/steam_api64.dll" />
+  </ItemGroup>
+
+  <!-- WebView2：后台浏览器，用于 Nexus 登录（过 Cloudflare）与生成下载凭证 -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3351.48" />
+  </ItemGroup>
+
+</Project>

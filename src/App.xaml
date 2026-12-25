@@ -1,0 +1,34 @@
+<Application x:Class="Sts2Launcher.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:local="clr-namespace:Sts2Launcher"
+             mc:Ignorable="po">
+    <Application.Resources>
+        <ResourceDictionary>
+            <!-- 主题色不走资源字典：放进 ResourceDictionary 的 brush 会被 WPF 立刻 Freeze，
+                 之后改 Color 会抛异常、换条目又会让模板里的 StaticResource 失效。
+                 现在 XAML 用 {x:Static local:ThemePalette.AccentBrush} 引用代码里的静态实例。
+                 这里只保留各主题共用的浅色文字（不随主题变化）。 -->
+            <SolidColorBrush x:Key="AccentOnText" Color="#E3EFFB" po:Freeze="False" />
+
+            <!-- 启动器 logo 底：深灰黑竖向渐变，与 exe 图标同一套配色（不随主题变化）。
+                 标题栏与各弹窗共用，改这一处即可全局生效。 -->
+            <LinearGradientBrush x:Key="AppLogoBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#3E3E46" Offset="0" />
+                <GradientStop Color="#1C1C21" Offset="1" />
+            </LinearGradientBrush>
+
+            <local:StringToVisibilityConverter x:Key="StringToVisibility" />
+            <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+            <local:InverseBoolToHiddenConverter x:Key="InverseBoolToHidden" />
+            <local:SourceNameConverter x:Key="SourceNameConverter" />
+
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Icons.xaml" />
+                <ResourceDictionary Source="Themes/LightTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

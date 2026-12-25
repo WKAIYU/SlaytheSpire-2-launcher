@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>LauncherTests</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../Models.cs" />
+    <Compile Include="../Services.cs" />
+    <Compile Include="../GamePackageService.cs" />
+    <Compile Include="../ModLoadLog.cs" />
+    <Compile Include="../ModLoadAlignment.cs" />
+    <Compile Include="../ModLoadOrder.cs" />
+    <Compile Include="../ModIconService.cs" />
+    <Compile Include="../LaunchArguments.cs" />
+    <Compile Include="../LogViewer.cs" />
+    <Compile Include="../LocalModCatalog.cs" />
+    <Compile Include="../MemoryLimitJob.cs" />
+    <Compile Include="../ImportErrorAnalyzer.cs" />
+    <Compile Include="../GameCrashAnalyzer.cs" />
+    <Compile Include="../ModPrerequisiteService.cs" />
+    <Compile Include="../CardWrapPanel.cs" />
+    <Compile Include="../DownloadTask.cs" />
+    <Compile Include="../ModNameFixer.cs" />
+    <Compile Include="../OnlinePatchService.cs" />
+    <Compile Include="../PendingModService.cs" />
+    <Compile Include="../ModDownloadService.cs" />
+    <Compile Include="../UpdateCheckService.cs" />
+    <Compile Include="../SteamWorkshopDownloadService.cs" />
+    <Compile Include="../NexusDownloadService.cs" />
+    <Compile Include="../NexusBrowserService.cs" />
+    <Compile Include="../UserDataBackupService.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3351.48" />
+  </ItemGroup>
+
+</Project>
