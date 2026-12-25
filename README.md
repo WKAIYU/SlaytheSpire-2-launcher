@@ -30,8 +30,8 @@
 
 前往 [Releases](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases) 下载最新版本：
 
-- **安装包** `StS2启动器-<版本>-安装包.exe`：安装向导，可选择安装位置，并创建桌面 / 开始菜单快捷方式。
-- **便携版** `StS2启动器-<版本>-便携版.zip`：解压即用。
+- **安装包** `StS2Launcher-<版本>-Setup.exe`：安装向导，可选择安装位置，并创建桌面 / 开始菜单快捷方式。
+- **便携版** `StS2Launcher-<版本>-Portable.zip`：解压即用。
 
 两者都自带 7-Zip 组件，自包含单文件发布，不需要另外安装 .NET 运行时。
 
