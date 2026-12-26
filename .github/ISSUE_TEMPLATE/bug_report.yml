@@ -1,0 +1,78 @@
+name: Bug 反馈
+description: 启动器出错、崩溃、Mod 加载异常或游戏启动失败
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先确认已使用 [最新版本](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases)，
+        并搜索过现有 Issues 是否已有相同问题。
+  - type: input
+    id: launcher_version
+    attributes:
+      label: 启动器版本
+      description: 设置 → 关于 → 启动器，或启动器文件名里的版本号
+      placeholder: "1.9.27"
+    validations:
+      required: true
+  - type: input
+    id: game_version
+    attributes:
+      label: 游戏版本
+      description: 「游戏本体」页显示的版本，或 release_info.json 里的 version
+      placeholder: "v0.107.1"
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 启动方式
+      options:
+        - 加 Mod 运行
+        - 原版运行
+        - 仅使用启动器其它功能（导入 / 下载 / 联机补丁 / 存档等）
+        - 还没进游戏就出问题
+    validations:
+      required: true
+  - type: dropdown
+    id: patch
+    attributes:
+      label: 是否启用联机补丁（SteamFix）
+      options:
+        - 未启用
+        - 已启用
+        - 不确定
+  - type: textarea
+    id: what
+    attributes:
+      label: 问题描述
+      description: 发生了什么？你期望的结果是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开启动器 ...
+        2. 点击 ...
+        3. 出现 ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 报错信息 / 截图
+      description: 可粘贴启动器日志（游戏目录下的 launcher.log）、崩溃弹窗内容、游戏日志片段或截图；注意隐去隐私信息
+      render: shell
+  - type: textarea
+    id: mods
+    attributes:
+      label: 已装 Mod 列表（与 Mod 相关时填写）
+      description: Mod 名称与版本，或在「Mod」页截图
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 已使用最新版本并搜索过现有 Issues
+        - label: 已附上可复现的步骤与相关日志

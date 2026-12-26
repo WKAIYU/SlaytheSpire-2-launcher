@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 下载最新版本（Releases）
+    url: https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases
+    about: 安装包与便携版都在 Releases，提交问题前请先确认已使用最新版本
+  - name: 查看更新报告（CHANGELOG）
+    url: https://github.com/WKAIYU/SlaytheSpire-2-launcher/blob/main/CHANGELOG.md
+    about: 历次版本的更新内容与更新报告
+  - name: 启动器使用说明
+    url: https://github.com/WKAIYU/SlaytheSpire-2-launcher/blob/main/docs/启动器使用说明.txt
+    about: 各页面功能与常见问题说明

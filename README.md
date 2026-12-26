@@ -1,8 +1,17 @@
 # 杀戮尖塔 2 绿色版启动器（Slay the Spire 2 Launcher）
 
+[![Release](https://img.shields.io/github/v/release/WKAIYU/SlaytheSpire-2-launcher?label=release)](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases)
+[![Downloads](https://img.shields.io/github/downloads/WKAIYU/SlaytheSpire-2-launcher/total)](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases)
+[![Stars](https://img.shields.io/github/stars/WKAIYU/SlaytheSpire-2-launcher)](https://github.com/WKAIYU/SlaytheSpire-2-launcher/stargazers)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
+![.NET](https://img.shields.io/badge/.NET-10-512BD4)
+![Language](https://img.shields.io/github/languages/top/WKAIYU/SlaytheSpire-2-launcher)
+
 面向《Slay the Spire 2》绿色版（免安装版）的 Windows 桌面启动器，使用 WPF / .NET 10 开发、单文件发布。用来管理游戏本体与 Mod、浏览和下载 Mod、一键开关联机补丁，并在启动失败或游戏崩溃时给出结构化的原因分析。
 
 > 仅用于学习与交流，请支持正版游戏。仓库不提供游戏本体，请自备本体包。
+
+**快速链接**：[下载最新版本](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases) · [更新报告](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases) · [CHANGELOG](CHANGELOG.md) · [问题反馈](https://github.com/WKAIYU/SlaytheSpire-2-launcher/issues) · [贡献指南](CONTRIBUTING.md) · [使用说明](docs/启动器使用说明.txt)
 
 ![开始页](docs/screenshots/start.png)
 
@@ -103,6 +112,14 @@ dotnet build src\installer\Sts2Setup.csproj -c Release
 ```bat
 dotnet run --project src\tests\LauncherTests.csproj -c Release
 ```
+
+## 关键词 / 搜索标签
+
+**GitHub Topics**：`slay-the-spire-2` · `slay-the-spire` · `slaythespire2` · `sts2` · `launcher` · `game-launcher` · `mod-manager` · `mod-loader` · `mod-downloader` · `modding` · `steamfix` · `wpf` · `dotnet` · `csharp` · `windows` · `desktop-app` · `godot` · `game-tool`
+
+**中文搜索关键词**：杀戮尖塔 2 启动器、杀戮尖塔2 绿色版、杀戮尖塔 2 免安装版启动器、尖塔 2 Mod 管理器、尖塔 2 Mod 下载、
+Mod 启用禁用、Mod 排序、Mod 依赖前置库、Mod 检查更新、Mod 冲突、本体包导入、本体备份回滚、本体删除、历史备份删除、
+联机补丁一键开关、SteamFix、Sts2NetFix、崩溃分析、报错分析、存档备份、用户数据备份、桌面快捷方式、Windows 启动器。
 
 ## 说明与致谢
 
