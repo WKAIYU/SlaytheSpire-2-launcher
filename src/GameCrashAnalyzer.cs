@@ -99,6 +99,16 @@ public static class GameCrashAnalyzer
             var joined = string.Join("\n", harmonyLines);
             suspects = suspects.Where(s => joined.IndexOf(s, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
         }
+        else
+        {
+            // 联机消息反序列化失败同理：只有出现在联机报错行里的前置库才算可疑
+            var netLines = evidence.Where(IsNetMessageLine).ToList();
+            if (netLines.Count > 0)
+            {
+                var joined = string.Join("\n", netLines);
+                suspects = suspects.Where(s => joined.IndexOf(s, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            }
+        }
 
         var analysis = Classify(evidence, suspects, ctx);
         analysis.Evidence = evidence.Take(8).ToList();
@@ -348,6 +358,19 @@ public static class GameCrashAnalyzer
     }
 
     /// <summary>
+    /// 这一行是不是「联机网络消息异常」：收到无法识别的联机消息 / 反序列化失败。
+    /// 典型如 Received message with length 76 and first byte 66 that is not a valid message ID!、
+    /// NetMessageBus.TryDeserializeMessage、SteamUtil.ProcessMessages。
+    /// </summary>
+    internal static bool IsNetMessageLine(string line)
+    {
+        if (string.IsNullOrEmpty(line)) return false;
+        return HasAny(line, "not a valid message ID", "TryDeserializeMessage", "NetMessageBus",
+                      "NetClientGameService", "NetServerGameService", "SteamUtil.ProcessMessages",
+                      "OnPacketReceived");
+    }
+
+    /// <summary>
     /// 从错误行里点名「真正出错的 Mod」（非前置库、非引擎 / 框架）：
     ///   1) 行里的 [ModName] 日志标签（[INFO] [DanmakuSpire] ...）；
     ///   2) 补丁类命名空间第一段（DanmakuSpire.DanmakuSpireCode...）；
@@ -581,6 +604,33 @@ public static class GameCrashAnalyzer
                 "报错里的前置库（如 BaseLib / RitsuLib）只是被依赖的库，不一定是元凶；只有它们自己也报类型 / 方法缺失时才需要一起更新。",
                 "「补丁安装失败，其他补丁继续」说明游戏带着残缺补丁继续运行，后面容易出现访问冲突（0xC0000005）等崩溃。",
                 "找不到适配新版游戏的 Mod 时，可在「游戏本体」页回滚到与这批 Mod 兼容的版本后再加 Mod 运行。");
+        }
+
+        // ---------- 6c) 联机网络消息异常（收到无法识别的联机消息 / 反序列化失败） ----------
+        // 典型日志：
+        //   [ERROR] Received message with length 76 and first byte 66 that is not a valid message ID!
+        //   at MegaCrit.Sts2.Core.Multiplayer.NetMessageBus.TryDeserializeMessage_Patch1(...)
+        //   at MegaCrit.Sts2.Core.Multiplayer.Transport.Steam.SteamUtil.ProcessMessages(...)
+        // 这是联机时收到对端发来的消息 ID 不认识（联机双方 Mod / 版本不一致，或联机同步类 Mod 的补丁不兼容），
+        // 不是显卡 / 存档问题。
+        bool netMessageIssue =
+            Has(all, "not a valid message ID")
+            || HasRx(all, @"Received message with length \d+ and first byte \d+")
+            || (Has(all, "TryDeserializeMessage") && HasAny(all, "NetMessageBus", "NetClientGameService",
+                    "NetServerGameService", "SteamUtil.ProcessMessages", "OnPacketReceived"));
+        if (netMessageIssue)
+        {
+            var netCulprits = DetectCulpritMods(evidence);
+            var culpritText = netCulprits.Count > 0 ? string.Join(" / ", netCulprits.Take(4)) : "";
+            return Make(
+                "联机网络消息异常：收到无法识别的联机消息（not a valid message ID）后崩溃",
+                "这类错误通常出现在联机：收到对端发来的消息 ID 当前游戏 / Mod 不认识——最常见是联机双方 Mod 不一致或版本不一致（尤其是会同步数据的 Mod，如皮肤 / 联机同步类）。",
+                culpritText.Length > 0
+                    ? $"日志里出现报错的 Mod：{culpritText}。联机双方核对 Mod 列表与版本，把这些 Mod 两边都更新到同一版本（或两边都禁用）再试。"
+                    : "联机双方核对 Mod 列表与版本：同一游戏本体版本、同一批 Mod 与相同版本。",
+                "调用栈里的 _Patch1 说明有 Mod 在 TryDeserializeMessage / OnPacketReceived 上打了 Harmony 补丁：先禁用最近装的联机同步类 Mod，单机「加 Mod 运行」不崩就基本确定是联机同步问题。",
+                "确认两边游戏本体与联机补丁（SteamFix）版本一致、Steam 都已登录；重启 Steam 与游戏再进一次联机。",
+                "如果只有联机时崩、单机正常，和显卡 / 存档无关，不用重装本体。");
         }
 
         // ---------- 7) 类型加载失败 / 方法签名缺失 —— 最常见的「Mod 与游戏版本不兼容」 ----------

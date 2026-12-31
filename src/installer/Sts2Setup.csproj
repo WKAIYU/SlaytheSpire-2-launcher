@@ -8,7 +8,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>StS2Setup</AssemblyName>
     <RootNamespace>StS2Setup</RootNamespace>
-    <Version>1.9.28</Version>
+    <Version>1.9.29</Version>
     <LangVersion>latest</LangVersion>
     <DebugType>none</DebugType>
     <ApplicationIcon>StS2Setup.ico</ApplicationIcon>

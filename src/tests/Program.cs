@@ -1694,6 +1694,48 @@ Console.WriteLine("\n[1.9.28 · Harmony 补丁失败点名具体 Mod（不再误
           libA != null && libA.Cause.Contains("SomeMod") && libA.CulpritMods.Contains("SomeMod"), libA?.Cause ?? "");
 }
 
+Console.WriteLine("\n[1.9.29 · 联机消息异常崩溃归类（not a valid message ID）]");
+{
+    GameCrashAnalysis? CrashFromLog(string name, string text, List<string>? prereqs = null,
+        int? exitCode = unchecked((int)0xC0000005))
+    {
+        var dir = Path.Combine(samples, "crash_" + name);
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        Directory.CreateDirectory(dir);
+        var log = Path.Combine(dir, "godot.log");
+        File.WriteAllText(log, text, Encoding.UTF8);
+        return GameCrashAnalyzer.Analyze(new GameCrashContext
+        {
+            Crashed = true, ExitCode = exitCode, Modded = true,
+            GodotLogPath = log, PrerequisiteMods = prereqs ?? new List<string>()
+        });
+    }
+
+    var netLog =
+        "[ERROR] Received message with length 76 and first byte 66 that is not a valid message ID!\n"
+        + "at MegaCrit.Sts2.Core.Multiplayer.NetMessageBus.TryDeserializeMessage_Patch1(NetMessageBus this, Byte[] packetBytes, INetMessage& message, Nullable`1& overrideSenderId)\n"
+        + "at MegaCrit.Sts2.Core.Multiplayer.NetClientGameService.OnPacketReceived_Patch1(NetClientGameService this, UInt64 senderId, Byte[] packetBytes, NetTransferMode mode, Int32 channel)\n"
+        + "at MegaCrit.Sts2.Core.Multiplayer.Transport.Steam.SteamUtil.ProcessMessages(HSteamNetConnection conn, INetHandler handler, Logger logger)\n"
+        + "at MegaCrit.Sts2.Core.Multiplayer.NetClientGameService.Update()\n"
+        + "at MegaCrit.Sts2.Core.Nodes.NRun._Process_Patch1(NRun this, Double delta)\n"
+        + "at Godot.Node.InvokeGodotClassMethod(godot_string_name& method, NativeVariantPtrArgs args, godot_variant& ret)\n"
+        + "at Godot.Control.InvokeGodotClassMethod(godot_string_name& method, NativeVariantPtrArgs args, godot_variant& ret)\n";
+    var n = CrashFromLog("net_msg", netLog, new List<string> { "RitsuLib" });
+    Check("联机消息 ID 无效 → 归类为联机网络消息异常",
+          n != null && n.Cause.Contains("联机") && n.Cause.Contains("消息"), n?.Cause ?? "");
+    Check("不落进 0xC0000005 兜底", n != null && !n.Cause.Contains("0xC0000005"), n?.Cause ?? "");
+    Check("RitsuLib 不在联机失败行里 → 不被当成可疑前置库",
+          n != null && n.SuspectMods.Count == 0, string.Join(",", n?.SuspectMods ?? new List<string>()));
+    Check("给出联机双方核对 Mod 与版本的建议",
+          n != null && n.Suggestions.Any(s => s.Contains("Mod") && s.Contains("版本")),
+          string.Join(" | ", n?.Suggestions ?? new List<string>()));
+
+    // 反向：普通单机崩溃栈里出现 NetMessageBus 以外的 0xC0000005 仍走兜底
+    var plain = CrashFromLog("net_plain", "normal startup line\n");
+    Check("无证据的 0xC0000005 仍走退出码兜底",
+          plain != null && plain.Cause.Contains("0xC0000005"), plain?.Cause ?? "");
+}
+
 Console.WriteLine($"\n结果：{pass} 通过 / {fail} 失败");
 return fail == 0 ? 0 : 1;
 

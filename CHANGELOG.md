@@ -2,6 +2,14 @@
 
 每个版本的更新报告会同步发布在 [GitHub Releases](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases) 与本文件。
 
+## 1.9.29
+
+本次更新版本 1.9.29，含以下内容：
+
+1. 崩溃分析新增「联机网络消息异常」一类：识别 `Received message with length ... and first byte ... that is not a valid message ID!`、`NetMessageBus.TryDeserializeMessage` / `SteamUtil.ProcessMessages` 等联机消息反序列化失败，不再落进笼统的 0xC0000005 兜底。
+2. 给出针对联机的排查建议：联机双方核对 Mod 列表与版本（皮肤 / 联机同步类 Mod 两边一致）、检查 `_Patch1` 联机补丁的 Mod、确认两边游戏本体与联机补丁版本一致、单机对比确认与显卡 / 存档无关。
+3. 联机消息失败时不再把 RitsuLib 等前置库列为可疑前置库（只有出现在联机报错行里才算）。
+
 ## 1.9.28
 
 本次更新版本 1.9.28，含以下内容：
