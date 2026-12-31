@@ -1,0 +1,9 @@
+# 统一行尾：源码与文档用 LF，Windows 批处理用 CRLF（git 自动归一化，避免 CRLF/LF 差异刷屏）
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.exe binary
+*.dll binary
+*.ico binary
+*.png binary
+*.zip binary
