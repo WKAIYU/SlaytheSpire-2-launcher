@@ -1633,6 +1633,67 @@ Console.WriteLine("\n[1.9.27 · 游戏运行中的 Mod 管理（待生效队列�
     Check("撤销全部待生效改动后队列清空", !PendingModService.HasPending);
 }
 
+Console.WriteLine("\n[1.9.28 · Harmony 补丁失败点名具体 Mod（不再误判前置库）]");
+{
+    GameCrashAnalysis? CrashFromLog(string name, string text, List<string>? prereqs = null,
+        int? exitCode = unchecked((int)0xC0000005))
+    {
+        var dir = Path.Combine(samples, "crash_" + name);
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        Directory.CreateDirectory(dir);
+        var log = Path.Combine(dir, "godot.log");
+        File.WriteAllText(log, text, Encoding.UTF8);
+        return GameCrashAnalyzer.Analyze(new GameCrashContext
+        {
+            Crashed = true, ExitCode = exitCode, Modded = true,
+            GodotLogPath = log, PrerequisiteMods = prereqs ?? new List<string>()
+        });
+    }
+
+    var harmonyLog =
+        "[INFO] [DanmakuSpire] [Harmony] 补丁安装失败，其他补丁继续：DanmakuSpire.DanmakuSpireCode.GameIntegration.Rules.CharacterFactPatches+CharacterPreselectedPatch | 受影响规则  | HarmonyLib.HarmonyException: Patching exception in method virtual System.Void MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect.NCharacterSelectScreen::SelectCharacter(MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect.NCharacterSelectButton charSelectButton)\n"
+        + "---> System.Exception: Parameter \"characterModel\" not found in method virtual System.Void MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect.NCharacterSelectScreen::SelectCharacter(MegaCrit.Sts2.Core.Nodes.Screens.CharacterSelect.NCharacterSelectButton charSelectButton)\n"
+        + "at HarmonyLib.MethodCreatorTools.EmitCallParameter(MethodCreator creator, MethodInfo patch, Boolean allowFirsParamPassthrough, LocalBuilder& tmpInstanceBoxingVar, LocalBuilder& tmpObjectVar, Boolean& refResultUsed, List`1 tmpBoxVars)\n"
+        + "at HarmonyLib.MethodCreator.AddPostfixes(Boolean passthroughPatches)\n"
+        + "at HarmonyLib.MethodCreator.CreateReplacement_Patch1(MethodCreator this)\n"
+        + "at HarmonyLib.PatchFunctions.UpdateWrapper_Patch1(MethodBase original, PatchInfo patchInfo)\n"
+        + "at HarmonyLib.PatchClassProcessor.ProcessPatchJob(Job job)\n"
+        + "at HarmonyLib.PatchClassProcessor.ReportException(Exception exception, MethodBase original)\n";
+
+    var h = CrashFromLog("harmony_friend", harmonyLog, new List<string> { "STS2-RitsuLib", "RitsuLib" });
+    Check("Harmony 补丁失败归类为 Mod 与游戏版本不兼容，并点名 DanmakuSpire",
+          h != null && h.Cause.Contains("不兼容") && h.Cause.Contains("DanmakuSpire") && h.Cause.Contains("Harmony"),
+          h?.Cause ?? "");
+    Check("结论带出目标方法与缺失参数",
+          h != null && h.Cause.Contains("SelectCharacter") && h.Cause.Contains("characterModel"), h?.Cause ?? "");
+    Check("日志点名 Mod 列表含 DanmakuSpire（且不把命名空间中间段当成 Mod）",
+          h != null && h.CulpritMods.Count == 1 && h.CulpritMods[0] == "DanmakuSpire",
+          string.Join(",", h?.CulpritMods ?? new List<string>()));
+    Check("RitsuLib 不在补丁失败行里 → 不被当成可疑前置库",
+          h != null && !h.SuspectMods.Any(s => s.Contains("RitsuLib")), string.Join(",", h?.SuspectMods ?? new List<string>()));
+
+    Check("STS2-RitsuLib 归一化为 RitsuLib", GameCrashAnalyzer.NormalizePrereqName("STS2-RitsuLib") == "RitsuLib");
+    var dedup = GameCrashAnalyzer.DetectSuspectMods(
+        new List<string>
+        {
+            "[ERROR] [RitsuLib] MissingMethodException: Method not found",
+            "[ERROR] [STS2-RitsuLib] something failed"
+        },
+        new GameCrashContext { PrerequisiteMods = new List<string> { "STS2-RitsuLib", "RitsuLib" } });
+    Check("同一前置库的目录名与 mod id 合并成一条",
+          dedup.Count == 1 && dedup[0].Equals("RitsuLib", StringComparison.OrdinalIgnoreCase), string.Join(",", dedup));
+
+    // 反向：前置库自己报 TypeLoad 时仍归到前置库不兼容，日志点名的普通 Mod 也一并带出
+    var libLog =
+        "System.TypeLoadException: Method 'SelectCharacter' in type 'BaseLib.BaseLibScenes.X' from assembly 'BaseLib, Version=3.4.7.0'\n"
+        + "[ERROR] [SomeMod] Could not load type 'MegaCrit.Sts2.Core.Models.SingletonModel' from assembly 'sts2'.\n";
+    var libA = CrashFromLog("harmony_lib", libLog, new List<string> { "BaseLib" });
+    Check("前置库自身的 TypeLoad 仍归到前置库不兼容",
+          libA != null && libA.Cause.Contains("不兼容") && libA.Cause.Contains("BaseLib"), libA?.Cause ?? "");
+    Check("日志点名的普通 Mod 也一并列出",
+          libA != null && libA.Cause.Contains("SomeMod") && libA.CulpritMods.Contains("SomeMod"), libA?.Cause ?? "");
+}
+
 Console.WriteLine($"\n结果：{pass} 通过 / {fail} 失败");
 return fail == 0 ? 0 : 1;
 

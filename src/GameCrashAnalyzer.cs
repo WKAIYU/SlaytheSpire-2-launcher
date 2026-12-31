@@ -57,6 +57,12 @@ public sealed class GameCrashAnalysis
     /// <summary>检测到的可疑「前置库 Mod」名称（如 BaseLib / RitsuLib），可能为空。结论里只显示这些。</summary>
     public List<string> SuspectMods { get; set; } = new();
 
+    /// <summary>
+    /// 日志里点名的「出错 Mod」（非前置库，如 Harmony 补丁安装失败的 DanmakuSpire）。
+    /// 与 SuspectMods 分开：前者是真正写坏补丁 / 报类型缺失的 Mod，后者只是被依赖的前置库。
+    /// </summary>
+    public List<string> CulpritMods { get; set; } = new();
+
     /// <summary>是否识别到了前置库 Mod（用于弹窗标注「前置」）。</summary>
     public bool HasPrerequisite => SuspectMods.Count > 0;
 
@@ -83,9 +89,21 @@ public static class GameCrashAnalyzer
 
         var evidence = CollectEvidence(ctx);
         var suspects = DetectSuspectMods(evidence, ctx);
+        var culprits = DetectCulpritMods(evidence);
+
+        // Harmony 补丁安装失败时，日志已经点名了写坏补丁的普通 Mod（如 DanmakuSpire）；
+        // 前置库只有和补丁失败出现在同一行里才算可疑，避免把「DanmakuSpire 补丁失败」误报成「RitsuLib 不兼容」。
+        var harmonyLines = evidence.Where(IsHarmonyFailureLine).ToList();
+        if (harmonyLines.Count > 0)
+        {
+            var joined = string.Join("\n", harmonyLines);
+            suspects = suspects.Where(s => joined.IndexOf(s, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+        }
+
         var analysis = Classify(evidence, suspects, ctx);
         analysis.Evidence = evidence.Take(8).ToList();
         analysis.SuspectMods = suspects;
+        analysis.CulpritMods = culprits;
         return analysis;
     }
 
@@ -225,7 +243,9 @@ public static class GameCrashAnalyzer
                     || s.Contains("--->", StringComparison.Ordinal)
                     || s.StartsWith("System.", StringComparison.Ordinal)))
             || s.Contains("does not declare min game version", StringComparison.OrdinalIgnoreCase)
-            || s.Contains("Detected old-style dependencies", StringComparison.OrdinalIgnoreCase);
+            || s.Contains("Detected old-style dependencies", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("HarmonyException", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("not found in method", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string StripControlChars(string s)
@@ -302,18 +322,119 @@ public static class GameCrashAnalyzer
         }
 
         // 2) 名字启发式：Lib / Library 结尾（或含小写 lib），自动识别所有前置库
+        //    先归一化：目录名带前缀的（如 STS2-RitsuLib）与 mod id（RitsuLib）合并成同一条
         foreach (var c in candidates)
-            if (LooksLikeLibrary(c) && !NonModNames.Contains(c))
-                AddUnique(suspects, c);
+        {
+            var n = NormalizePrereqName(c);
+            if (LooksLikeLibrary(n) && !NonModNames.Contains(n))
+                AddUnique(suspects, n);
+        }
 
         return suspects;
     }
 
-    /// <summary>前置库的目录名常带版本号/标点（如 "RitsuLib 0.107.1"、"BaseLib.v3.4.8"），取开头的 Lib 名。</summary>
+    /// <summary>
+    /// 这一行是不是「Harmony 补丁安装失败 / 补丁参数与游戏方法签名不匹配」：
+    /// 典型如 HarmonyException: Patching exception in method ...、
+    /// Parameter "characterModel" not found in method ...、中文日志「补丁安装失败」。
+    /// </summary>
+    internal static bool IsHarmonyFailureLine(string line)
+    {
+        if (string.IsNullOrEmpty(line)) return false;
+        return HasAny(line, "HarmonyException", "Patching exception in method", "补丁安装失败",
+                      "PatchClassProcessor", "Harmony patch failed")
+            || HasRx(line, @"Parameter\s+[""'][A-Za-z_][A-Za-z0-9_]*[""']\s+not found in method")
+            || HasRx(line, @"not found in method\b");
+    }
+
+    /// <summary>
+    /// 从错误行里点名「真正出错的 Mod」（非前置库、非引擎 / 框架）：
+    ///   1) 行里的 [ModName] 日志标签（[INFO] [DanmakuSpire] ...）；
+    ///   2) 补丁类命名空间第一段（DanmakuSpire.DanmakuSpireCode...）；
+    ///   3) in type 'X.' / from assembly 'X,' / initializer for 'X.'。
+    /// 前置库（Lib / Library 结尾）不算，它们走 SuspectMods。
+    /// </summary>
+    internal static List<string> DetectCulpritMods(List<string> evidence)
+    {
+        var result = new List<string>();
+        if (evidence == null) return result;
+        foreach (var line in evidence)
+        {
+            if (string.IsNullOrEmpty(line)) continue;
+            if (!IsModFailureLine(line)) continue;
+            foreach (var name in ModNamesInLine(line))
+            {
+                if (NonModNames.Contains(name)) continue;
+                if (LooksLikeLibrary(NormalizePrereqName(name))) continue;
+                AddUnique(result, name);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>这一行是否像某个 Mod 自己的报错（异常 / 补丁失败 / 类型方法缺失 / 初始化失败）。</summary>
+    private static bool IsModFailureLine(string line)
+    {
+        return IsHarmonyFailureLine(line)
+            || HasAny(line, "Exception", "Could not load type", "TypeLoad", "MissingMethod",
+                      "MissingField", "AmbiguousMatch", "runtime initialization did not complete",
+                      "initializer", "Harmony patch");
+    }
+
+    /// <summary>一行里出现的候选 Mod 名（各格式），只做提取不做筛选。</summary>
+    private static IEnumerable<string> ModNamesInLine(string line)
+    {
+        foreach (Match m in Regex.Matches(line, @"\[([A-Za-z][A-Za-z0-9_]{2,40})\]"))
+            yield return m.Groups[1].Value;
+        foreach (Match m in Regex.Matches(line, @"(?:initializer for|in type)\s+'([A-Za-z][A-Za-z0-9_]{2,40})\."))
+            yield return m.Groups[1].Value;
+        foreach (Match m in Regex.Matches(line, @"from assembly\s+'([A-Za-z][A-Za-z0-9_]{2,40}),"))
+            yield return m.Groups[1].Value;
+        // 命名空间第一段：只取点号链的头部（前面不能是字母数字或点），避免把
+        // DanmakuSpire.DanmakuSpireCode.GameIntegration.Rules 里的 GameIntegration 也当成 Mod 名
+        foreach (Match m in Regex.Matches(line, @"(?:^|[^A-Za-z0-9_.])([A-Za-z][A-Za-z0-9_]{2,40})\.[A-Za-z]"))
+            yield return m.Groups[1].Value;
+    }
+
+    /// <summary>
+    /// 从 Harmony 补丁失败证据里取「目标方法 + 缺失的参数名」，
+    /// 如 "NCharacterSelectScreen.SelectCharacter，参数 characterModel 不存在"。取不到返回空串。
+    /// </summary>
+    internal static string ExtractPatchTarget(IEnumerable<string> evidence)
+    {
+        string type = "", method = "", param = "";
+        foreach (var line in evidence ?? Enumerable.Empty<string>())
+        {
+            if (method.Length == 0)
+            {
+                var m = Regex.Match(line, @"([A-Za-z_][A-Za-z0-9_]*)::([A-Za-z_][A-Za-z0-9_]*)\s*\(");
+                if (m.Success)
+                {
+                    type = m.Groups[1].Value;
+                    method = m.Groups[2].Value;
+                }
+            }
+            if (param.Length == 0)
+            {
+                var pm = Regex.Match(line, @"Parameter\s+[""']([A-Za-z_][A-Za-z0-9_]*)[""']\s+not found in method");
+                if (pm.Success) param = pm.Groups[1].Value;
+            }
+            if (method.Length > 0 && param.Length > 0) break;
+        }
+        if (method.Length == 0) return "";
+        return (type.Length > 0 ? type + "." : "") + method
+               + (param.Length > 0 ? "，参数 " + param + " 不存在" : "");
+    }
+
+    /// <summary>
+    /// 前置库的目录名常带版本号/前缀/标点（如 "RitsuLib 0.107.1"、"BaseLib.v3.4.8"、"STS2-RitsuLib"），
+    /// 统一取其中开头的 Lib 名（RitsuLib / BaseLib），目录名与 mod id 才能对上、去重。
+    /// </summary>
     internal static string NormalizePrereqName(string raw)
     {
-        var m = Regex.Match(raw.Trim(), @"^([A-Za-z][A-Za-z0-9_]*Lib(?:rary)?)", RegexOptions.IgnoreCase);
-        return m.Success ? m.Groups[1].Value : raw.Trim();
+        var s = (raw ?? "").Trim();
+        var m = Regex.Match(s, @"(?:^|[^A-Za-z0-9_])([A-Za-z][A-Za-z0-9_]*Lib(?:rary)?)", RegexOptions.IgnoreCase);
+        return m.Success ? m.Groups[1].Value : s;
     }
 
     private static bool NamesEqual(string a, string b)
@@ -442,6 +563,26 @@ public static class GameCrashAnalyzer
                 "DllNotFoundException 还可能是没装 VC++ 运行库（Visual C++ 2015-2022 x64 Redistributable）。");
         }
 
+        // ---------- 6b) Harmony 补丁安装失败 / 补丁参数与游戏方法签名不匹配 ----------
+        // 典型日志：
+        //   [INFO] [DanmakuSpire] [Harmony] 补丁安装失败，其他补丁继续：... | HarmonyLib.HarmonyException: Patching exception in method ...::SelectCharacter(...)
+        //   ---> System.Exception: Parameter "characterModel" not found in method ...::SelectCharacter(...)
+        // 这是「Mod 按旧版游戏写补丁、新版游戏改了方法签名」，元凶是写这个补丁的 Mod，而不是它依赖的前置库。
+        if (IsHarmonyFailureLine(all))
+        {
+            var culprits = DetectCulpritMods(evidence);
+            var target = ExtractPatchTarget(evidence);
+            var who = culprits.Count > 0 ? string.Join(" / ", culprits.Take(3)) : "某个 Mod";
+            return Make(
+                $"Mod 与当前游戏版本不兼容：{who} 的 Harmony 补丁安装失败" +
+                (target.Length > 0 ? $"（{target}）" : ""),
+                $"日志点名的是 {who} 的补丁：先把 {who} 更新到适配当前游戏版本的最新版；没有新版就在「Mod」页取消勾选禁用它再启动。",
+                "「Parameter ... not found in method」表示这个 Mod 按旧版游戏的方法参数写补丁，而当前游戏已经改了这个方法签名——和存档、显卡无关，也不是前置库的问题。",
+                "报错里的前置库（如 BaseLib / RitsuLib）只是被依赖的库，不一定是元凶；只有它们自己也报类型 / 方法缺失时才需要一起更新。",
+                "「补丁安装失败，其他补丁继续」说明游戏带着残缺补丁继续运行，后面容易出现访问冲突（0xC0000005）等崩溃。",
+                "找不到适配新版游戏的 Mod 时，可在「游戏本体」页回滚到与这批 Mod 兼容的版本后再加 Mod 运行。");
+        }
+
         // ---------- 7) 类型加载失败 / 方法签名缺失 —— 最常见的「Mod 与游戏版本不兼容」 ----------
         if (all.Contains("Could not load type", StringComparison.OrdinalIgnoreCase)
             || all.Contains("TypeLoadException", StringComparison.OrdinalIgnoreCase)
@@ -450,13 +591,22 @@ public static class GameCrashAnalyzer
             || all.Contains("AmbiguousMatchException", StringComparison.OrdinalIgnoreCase))
         {
             var who = suspects.Count > 0 ? string.Join(" / ", suspects.Take(4).Select(s => s + "（前置）")) : "前置库 Mod";
-            return Make(
-                $"前置库 Mod 与当前游戏版本不兼容（{who}）",
-                "这类崩溃几乎都是前置库按旧版游戏编译、新版游戏删改了类型或方法签名导致，和存档、显卡无关。",
-                "优先更新上面点名的前置库（如 BaseLib / RitsuLib / JmcModLib 等）到支持当前游戏版本的版本；前置库不兼容会拖垮依赖它的所有 Mod。",
-                "找不到新版时，可在「游戏本体」页回滚到与这批前置库兼容的版本后再加 Mod 运行。",
-                "若仍崩溃，在「游戏本体」页逐个禁用前置库来定位元凶（取消勾选即可移到 mods_disabled）；具体哪个 Mod 失败可展开下方原始错误查看。",
-                "更新 / 禁用后重启启动器再进游戏，确认崩溃不再出现。");
+            var culpritMods = DetectCulpritMods(evidence);
+            var culpritPart = culpritMods.Count > 0 ? "；日志点名：" + string.Join(" / ", culpritMods.Take(3)) : "";
+            var suggestions = new List<string>
+            {
+                "这类崩溃几乎都是 Mod / 前置库按旧版游戏编译、新版游戏删改了类型或方法签名导致，和存档、显卡无关。"
+            };
+            if (suspects.Count > 0)
+                suggestions.Add("优先更新上面点名的前置库（如 BaseLib / RitsuLib / JmcModLib 等）到支持当前游戏版本的版本；前置库不兼容会拖垮依赖它的所有 Mod。");
+            if (culpritMods.Count > 0)
+                suggestions.Add($"日志里点名的 {string.Join(" / ", culpritMods.Take(3))} 优先更新或禁用：如果原始错误是它报的类型 / 方法缺失，别只盯着前置库。");
+            if (suspects.Count == 0 && culpritMods.Count == 0)
+                suggestions.Add("如果原始错误里点名的是某个普通 Mod（不是前置库），优先更新或禁用它；前置库只是被依赖的库。");
+            suggestions.Add("找不到新版时，可在「游戏本体」页回滚到与这批 Mod 兼容的版本后再加 Mod 运行。");
+            suggestions.Add("若仍崩溃，在「游戏本体」页逐个禁用 Mod 来定位元凶（取消勾选即可移到 mods_disabled）；具体哪个 Mod 失败可展开下方原始错误查看。");
+            suggestions.Add("更新 / 禁用后重启启动器再进游戏，确认崩溃不再出现。");
+            return Make($"前置库 Mod 与当前游戏版本不兼容（{who}{culpritPart}）", suggestions.ToArray());
         }
 
         // ---------- 8) Mod 初始化异常 ----------

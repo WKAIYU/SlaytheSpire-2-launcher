@@ -2999,6 +2999,8 @@ public partial class MainWindow : Window
             raw.AppendLine($"退出码：{(crash.ExitCode?.ToString() ?? "未知")}　模式：{(crash.Modded ? "加 Mod" : "原版")}");
             if (analysis.SuspectMods.Count > 0)
                 raw.AppendLine("可疑前置库：" + string.Join("、", analysis.SuspectMods.Select(s => s + "（前置）")));
+            if (analysis.CulpritMods.Count > 0)
+                raw.AppendLine("日志点名 Mod：" + string.Join("、", analysis.CulpritMods));
             foreach (var e in analysis.Evidence)
                 raw.AppendLine(e);
 

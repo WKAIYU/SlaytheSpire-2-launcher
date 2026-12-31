@@ -2,6 +2,15 @@
 
 每个版本的更新报告会同步发布在 [GitHub Releases](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases) 与本文件。
 
+## 1.9.28
+
+本次更新版本 1.9.28，含以下内容：
+
+1. 崩溃分析新增「Harmony 补丁安装失败 / 补丁参数与游戏方法签名不匹配」一类：能直接点名写坏补丁的 Mod 与目标方法（例如 DanmakuSpire 的 CharacterPreselectedPatch 在当前游戏 SelectCharacter 里找不到参数 characterModel），不再笼统归到「前置库不兼容」。
+2. 修正前置库误判：只有和补丁失败出现在同一行里的前置库才列为「可疑前置库」，普通 Mod 的补丁失败不再把 RitsuLib / BaseLib 当成元凶；同一前置库的目录名与 mod id（如 STS2-RitsuLib 与 RitsuLib）自动合并成一条。
+3. 崩溃弹窗原始信息新增「日志点名 Mod」一行；前置库自身报 TypeLoad / MissingMethod 时仍按前置库不兼容处理，并同时带出日志里点名的普通 Mod。
+4. 崩溃分析补充识别 Sentry 记录里的 HarmonyException / not found in method 行。
+
 ## 1.9.27
 
 本次更新版本 1.9.27，含以下内容：
