@@ -2,6 +2,17 @@
 
 每个版本的更新报告会同步发布在 [GitHub Releases](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases) 与本文件。
 
+## 1.9.37
+
+本次更新版本 1.9.37，含以下内容：
+
+1. 崩溃分析接入 Windows 错误报告（事件日志 Application Error）：游戏来不及写日志就崩时，也能拿到出错模块、崩溃偏移与异常代码，原始信息新增「Windows 错误报告：模块 +0x偏移　异常　PID　时间」一行。
+2. 0xC0000005 崩溃按出错模块细分建议：
+   - 主程序 `SlayTheSpire2.exe` 自身崩溃：说明这类启动阶段崩溃常呈间歇性，可先多试几次；优先关闭联机补丁（winmm.dll / SteamFix64.dll / Sts2NetFix.dll / direct64.dll）对比、换渲染驱动（vulkan / opengl3）、更新显卡驱动并重启电脑。
+   - 联机补丁 / 代理 DLL（winmm.dll、SteamFix64.dll、steam_api64.dll 等）出错：指引到「设置 → 联机补丁」一键关闭，或确认 steam_api64.dll 为原版。
+   - 显卡驱动相关模块（nvwgf2umx.dll、amdvlk64.dll、d3d12.dll 等）出错：建议更新显卡驱动并切换渲染驱动；若是 Mod 自带的原生 DLL 则禁用对应 Mod。
+3. 启动器日志在异常退出时额外记录 WER 崩溃记录条数与出错模块偏移，便于排查。
+
 ## 1.9.36
 
 本次更新版本 1.9.36，含以下内容：

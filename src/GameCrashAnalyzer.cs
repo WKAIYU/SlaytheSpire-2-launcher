@@ -44,6 +44,12 @@ public sealed class GameCrashContext
     /// 由调用方从 ModScanner.Scan() 计算后填入；为空表示没有重复。
     /// </summary>
     public List<string> DuplicateMods { get; set; } = new();
+
+    /// <summary>
+    /// 本次运行期间 Windows 事件日志（Application Error）里的崩溃记录。
+    /// 游戏来不及写 godot.log 就崩时，这是唯一能拿到「出错模块 + 偏移 + 异常代码」的来源。
+    /// </summary>
+    public List<WerCrashInfo> WerCrashes { get; set; } = new();
 }
 
 /// <summary>
@@ -517,6 +523,31 @@ public static class GameCrashAnalyzer
     private static bool HasRx(string text, string pattern)
         => Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase);
 
+    /// <summary>把 WER 的十六进制偏移（0000000000a6f581）格式化成「 +0xa6f581」；空则返回空串。</summary>
+    internal static string FormatHexOffset(string? raw)
+    {
+        var s = (raw ?? "").Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+        s = s.TrimStart('0');
+        return s.Length == 0 ? "" : " +0x" + s.ToLowerInvariant();
+    }
+
+    /// <summary>这个出错模块名是不是联机补丁 / 破解补丁常用的代理 DLL 或 Steam 相关库。</summary>
+    internal static bool IsProxyModuleName(string? moduleName)
+    {
+        var n = (moduleName ?? "").Trim();
+        if (n.Length == 0) return false;
+        foreach (var p in new[]
+                 {
+                     "winmm.dll", "version.dll", "dwmapi.dll", "dbghelp.dll", "msacm32.dll",
+                     "d3d9.dll", "d3d11.dll", "dxgi.dll", "opengl32.dll",
+                     "xinput1_3.dll", "xinput9_1_0.dll", "direct64.dll",
+                     "steamfix64.dll", "sts2netfix.dll", "steam_api64.dll"
+                 })
+            if (string.Equals(n, p, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     private static GameCrashAnalysis Make(string cause, params string[] suggestions)
         => new() { Cause = cause, Suggestions = suggestions.ToList(), IsError = true };
 
@@ -879,12 +910,50 @@ public static class GameCrashAnalyzer
             if (u == 0xC0000005)
             {
                 bool freshLog = HasFreshGameLog(ctx);
-                var tips = new List<string>
+                var wer = ctx.WerCrashes?.FirstOrDefault();
+                var tips = new List<string>();
+
+                // Windows 错误报告（事件日志）能给出「出错模块 + 偏移」：日志没写出来时这是最直接的线索
+                if (wer != null && !string.IsNullOrEmpty(wer.ModuleName))
                 {
-                    "先看是不是联机补丁 / 代理 DLL 导致的（游戏目录里的 winmm.dll、version.dll 等），把它们移走再试。",
-                    "设置 → 内存：把内存上限改成「自动 / 关闭」。",
-                    "用「原版运行」对比；仍崩就重新导入本体包并更新显卡驱动。"
-                };
+                    string modName = wer.ModuleName;
+                    string offText = FormatHexOffset(wer.FaultOffset);
+                    bool selfFault = string.Equals(modName, "SlayTheSpire2.exe", StringComparison.OrdinalIgnoreCase);
+                    string cause = "进程以 0xC0000005（访问冲突）退出"
+                        + (freshLog ? "" : "，本次启动没写出新日志（启动阶段就崩了）")
+                        + $"；Windows 错误报告：{modName}{offText} 处访问冲突";
+                    if (selfFault)
+                    {
+                        tips.Add("崩溃发生在游戏主程序 SlayTheSpire2.exe 自身（不是某个 DLL），而且是启动几秒内就退出：这类崩溃常呈间歇性（可能连崩几次后又突然能进），可以先多试几次启动。");
+                        tips.Add("装了联机补丁优先关掉对比：联机补丁（winmm.dll / SteamFix64.dll / Sts2NetFix.dll / direct64.dll）会注入游戏进程，最容易让主程序在启动阶段访问冲突。到「设置 → 联机补丁」点「一键关闭联机补丁」，再连续启动几次看是否还崩。");
+                        tips.Add("换渲染驱动：开始页「渲染驱动」改成 vulkan 或 opengl3 再试；同时更新显卡驱动、重启电脑释放显卡 / Steam 状态。");
+                        tips.Add("用「原版运行」对比；仍崩就重新导入本体包，或在「游戏本体」页回滚到其它版本。");
+                        if (!freshLog)
+                            tips.Add("如果刚启用 / 更新过 Mod，也可以先全部禁用再加 Mod 运行排除；但本次崩溃发生在主程序自身，和 Mod 无关的可能性更大。");
+                    }
+                    else
+                    {
+                        bool proxy = IsProxyModuleName(modName);
+                        if (proxy)
+                        {
+                            tips.Add($"Windows 错误报告显示崩溃发生在 {modName}（联机补丁 / 代理 DLL）：到「设置 → 联机补丁」点「一键关闭联机补丁」，或把游戏目录里的 winmm.dll、SteamFix64.dll、Sts2NetFix.dll、direct64.dll 等移走再试。");
+                            tips.Add("如果已经关了联机补丁仍崩：确认 data_sts2_windows_x86_64\\steam_api64.dll 是原版（可用 Steam 校验游戏文件，或在「游戏本体」页重新导入本体包）。");
+                        }
+                        else
+                        {
+                            tips.Add($"Windows 错误报告显示出错模块是 {modName}：它若是显卡驱动相关 DLL（如 nvwgf2umx.dll / amdvlk64.dll / d3d12.dll / igd12*.dll），更新显卡驱动并在开始页切换渲染驱动（vulkan / opengl3）再试。");
+                            tips.Add($"若 {modName} 是某个 Mod 带进来的原生 DLL：在「Mod」页禁用对应 Mod 后再试。");
+                        }
+                        tips.Add("这类启动阶段崩溃常呈间歇性（可能连崩几次后又能正常进入），可以先多试几次启动；还崩就重启电脑 / 重启 Steam。");
+                        tips.Add("用「原版运行」对比；仍崩就重新导入本体包。");
+                    }
+                    return Make(cause, tips.ToArray());
+                }
+
+                // 没有 WER 记录时退回原来的通用兜底
+                tips.Add("先看是不是联机补丁 / 代理 DLL 导致的（游戏目录里的 winmm.dll、version.dll 等），把它们移走再试。");
+                tips.Add("设置 → 内存：把内存上限改成「自动 / 关闭」。");
+                tips.Add("用「原版运行」对比；仍崩就重新导入本体包并更新显卡驱动。");
                 if (!freshLog)
                 {
                     // 本次运行没写出日志（Godot 缓冲写入，启动几秒内崩掉就会丢日志）：按启动阶段崩溃排查

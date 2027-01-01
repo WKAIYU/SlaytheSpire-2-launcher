@@ -1904,6 +1904,88 @@ Console.WriteLine("\n[1.9.36 · 崩溃分析：每日挑战成绩上传失败 + 
           GameCrashAnalyzer.HasFreshGameLog(new GameCrashContext { GodotLogPath = freshLog }));
 }
 
+Console.WriteLine("\n[1.9.37 · 崩溃分析读取 Windows 错误报告（WER）定位出错模块]");
+{
+    const string werXml =
+        "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System>"
+        + "<Provider Name='Application Error'/><EventID>1000</EventID>"
+        + "<TimeCreated SystemTime='2027-01-01T09:12:16.5936744Z'/></System><EventData>"
+        + "<Data Name='AppName'>SlayTheSpire2.exe</Data><Data Name='ModuleName'>SlayTheSpire2.exe</Data>"
+        + "<Data Name='ExceptionCode'>c0000005</Data><Data Name='FaultingOffset'>0000000000a6f581</Data>"
+        + "<Data Name='ProcessId'>0x6a00</Data><Data Name='AppPath'>D:\\GAME\\SlayTheSpire2.exe</Data>"
+        + "</EventData></Event>"
+        + "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System>"
+        + "<Provider Name='Application Error'/><EventID>1000</EventID>"
+        + "<TimeCreated SystemTime='2027-01-01T09:00:00.0000000Z'/></System><EventData>"
+        + "<Data Name='AppName'>OtherApp.exe</Data><Data Name='ModuleName'>OtherApp.exe</Data>"
+        + "<Data Name='ExceptionCode'>c0000005</Data><Data Name='FaultingOffset'>0000000000001234</Data>"
+        + "<Data Name='ProcessId'>0x10</Data></EventData></Event>";
+
+    var parsed = WerCrashLog.ParseEvents(werXml, "SlayTheSpire2.exe");
+    Check("WER 解析：按应用名过滤，只留游戏崩溃记录", parsed.Count == 1, parsed.Count.ToString());
+    Check("WER 解析：出错模块 / 异常代码 / 偏移 / PID 正确",
+          parsed.Count == 1 && parsed[0].ModuleName == "SlayTheSpire2.exe"
+          && parsed[0].ExceptionCode == "c0000005" && parsed[0].FaultOffset == "0000000000a6f581"
+          && parsed[0].ProcessId == 0x6a00,
+          parsed.Count == 1 ? $"{parsed[0].ModuleName} {parsed[0].ExceptionCode} {parsed[0].FaultOffset} {parsed[0].ProcessId}" : "");
+    Check("WER 解析：时间按 UTC 解析",
+          parsed.Count == 1 && parsed[0].TimeUtc == new DateTime(2027, 1, 1, 9, 12, 16, 593, DateTimeKind.Utc).AddTicks(6744),
+          parsed.Count == 1 ? parsed[0].TimeUtc.ToString("o") : "");
+
+    Check("偏移格式化：去掉前导零并加 0x", GameCrashAnalyzer.FormatHexOffset("0000000000a6f581") == " +0xa6f581");
+    Check("偏移格式化：0x 前缀也兼容", GameCrashAnalyzer.FormatHexOffset("0x1234") == " +0x1234");
+    Check("偏移格式化：空值返回空串", GameCrashAnalyzer.FormatHexOffset("") == "");
+    Check("代理模块识别：winmm.dll / steam_api64.dll 是代理", GameCrashAnalyzer.IsProxyModuleName("winmm.dll") && GameCrashAnalyzer.IsProxyModuleName("steam_api64.dll"));
+    Check("代理模块识别：d3d12.dll 不算代理", !GameCrashAnalyzer.IsProxyModuleName("d3d12.dll"));
+
+    GameCrashAnalysis? CrashWithWer(string name, string module, string offset, bool staleLog = true)
+    {
+        var dir = Path.Combine(samples, "crash_" + name);
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        Directory.CreateDirectory(dir);
+        var log = Path.Combine(dir, "godot.log");
+        File.WriteAllText(log, "ERROR: Invalid Task ID\n[ERROR] System.IO.IOException: Steam score upload failed!\n", Encoding.UTF8);
+        var now = DateTime.UtcNow;
+        File.SetLastWriteTimeUtc(log, staleLog ? now.AddMinutes(-10) : now.AddSeconds(3));
+        return GameCrashAnalyzer.Analyze(new GameCrashContext
+        {
+            Crashed = true, ExitCode = unchecked((int)0xC0000005), Modded = true,
+            GodotLogPath = log, StartedUtc = now,
+            WerCrashes = new List<WerCrashInfo>
+            {
+                new() { AppName = "SlayTheSpire2.exe", ModuleName = module, ExceptionCode = "c0000005",
+                        FaultOffset = offset, ProcessId = 1234, TimeUtc = now }
+            }
+        });
+    }
+
+    var self = CrashWithWer("wer_self", "SlayTheSpire2.exe", "0000000000a6f581");
+    Check("主程序自身崩溃 → 结论含 WER 模块与偏移",
+          self != null && self.Cause.Contains("SlayTheSpire2.exe") && self.Cause.Contains("+0xa6f581")
+          && self.Cause.Contains("Windows 错误报告"), self?.Cause ?? "");
+    Check("主程序自身崩溃 → 不再出现「日志点名 Mod」",
+          self != null && self.CulpritMods.Count == 0 && self.Evidence.Count == 0,
+          string.Join(",", self?.CulpritMods ?? new List<string>()));
+    Check("主程序自身崩溃 → 建议先试联机补丁与渲染驱动",
+          self != null && self.Suggestions.Any(s => s.Contains("联机补丁")) && self.Suggestions.Any(s => s.Contains("渲染驱动")),
+          string.Join(" | ", self?.Suggestions ?? new List<string>()));
+    Check("主程序自身崩溃 → 说明崩溃呈间歇性、可多试几次",
+          self != null && self.Suggestions.Any(s => s.Contains("间歇性") || s.Contains("多试几次")),
+          string.Join(" | ", self?.Suggestions ?? new List<string>()));
+
+    var proxy = CrashWithWer("wer_proxy", "winmm.dll", "0000000000001234");
+    Check("代理 DLL 崩溃 → 结论点名 winmm.dll 并建议关闭联机补丁",
+          proxy != null && proxy.Cause.Contains("winmm.dll")
+          && proxy.Suggestions.Any(s => s.Contains("联机补丁") && s.Contains("winmm.dll")),
+          (proxy?.Cause ?? "") + " || " + string.Join(" | ", proxy?.Suggestions ?? new List<string>()));
+
+    var drv = CrashWithWer("wer_drv", "nvwgf2umx.dll", "00000000000abcde");
+    Check("显卡驱动模块崩溃 → 建议更新显卡驱动并切换渲染驱动",
+          drv != null && drv.Cause.Contains("nvwgf2umx.dll")
+          && drv.Suggestions.Any(s => s.Contains("显卡驱动") && s.Contains("渲染驱动")),
+          (drv?.Cause ?? "") + " || " + string.Join(" | ", drv?.Suggestions ?? new List<string>()));
+}
+
 Console.WriteLine($"\n结果：{pass} 通过 / {fail} 失败");
 return fail == 0 ? 0 : 1;
 

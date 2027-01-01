@@ -26,7 +26,7 @@
 :: 编译启动器
 dotnet build src\Sts2Launcher.csproj -c Release
 
-:: 运行测试（当前 372 项）
+:: 运行测试（当前 386 项）
 dotnet run --project src\tests\LauncherTests.csproj -c Release
 
 :: 自包含单文件发布

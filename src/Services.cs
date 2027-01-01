@@ -1285,10 +1285,13 @@ public sealed class GameLauncher
             try { exitCode = proc.ExitCode; } catch { }
             Log.Write($"游戏进程已退出（退出码 {(exitCode?.ToString() ?? "未知")}）");
 
-            var ctx = BuildCrashContext(exitCode, modded, sentryBefore, startedUtc);
+            var ctx = BuildCrashContext(exitCode, modded, sentryBefore, startedUtc, null, readWer: true, pid: proc.Id);
             if (ctx.Crashed)
                 Log.Write($"检测到本次为异常退出：exitCode={exitCode?.ToString() ?? "未知"}, "
-                          + $"新增 sentry 崩溃记录 {ctx.NewSentryRuns.Count} 个");
+                          + $"新增 sentry 崩溃记录 {ctx.NewSentryRuns.Count} 个"
+                          + (ctx.WerCrashes.Count > 0
+                              ? $", WER 崩溃记录 {ctx.WerCrashes.Count} 条（{ctx.WerCrashes[0].ModuleName}{GameCrashAnalyzer.FormatHexOffset(ctx.WerCrashes[0].FaultOffset)}）"
+                              : ""));
             try { _onExited(ctx); } catch (Exception ex) { Log.Write("退出回调异常: " + ex.Message); }
         };
 
@@ -1321,7 +1324,8 @@ public sealed class GameLauncher
     /// 只读检查，不改任何文件。
     /// </summary>
     internal static GameCrashContext BuildCrashContext(
-        int? exitCode, bool modded, HashSet<string> sentryBefore, DateTime startedUtc, string? sentryDir = null)
+        int? exitCode, bool modded, HashSet<string> sentryBefore, DateTime startedUtc, string? sentryDir = null,
+        bool readWer = false, int? pid = null)
     {
         var ctx = new GameCrashContext
         {
@@ -1330,6 +1334,17 @@ public sealed class GameLauncher
             StartedUtc = startedUtc,
             GodotLogPath = ModLoadLog.LogPath
         };
+
+        // Windows 事件日志（Application Error）：游戏来不及写 godot.log 就崩时，靠它拿到出错模块 + 偏移
+        if (readWer)
+        {
+            try
+            {
+                ctx.WerCrashes = WerCrashLog.ForRun("SlayTheSpire2.exe", startedUtc,
+                    pid is int p && p > 0 ? (uint)p : null);
+            }
+            catch { ctx.WerCrashes = new List<WerCrashInfo>(); }
+        }
 
         var scanDir = sentryDir ?? SentryDir;
         bool newFatal = false;

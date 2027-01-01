@@ -3446,6 +3446,13 @@ public partial class MainWindow : Window
                 raw.AppendLine("日志点名 Mod：" + string.Join("、", analysis.CulpritMods));
             if (crash.StartedUtc != null && !GameCrashAnalyzer.HasFreshGameLog(crash))
                 raw.AppendLine("日志：本次启动没有写出新的游戏日志（godot.log 仍是上一局的内容，旧日志里的报错已忽略）");
+            if (crash.WerCrashes != null && crash.WerCrashes.Count > 0)
+            {
+                var w = crash.WerCrashes[0];
+                raw.AppendLine($"Windows 错误报告：{w.ModuleName}{GameCrashAnalyzer.FormatHexOffset(w.FaultOffset)}"
+                               + $"　异常：0x{w.ExceptionCode}　PID：{w.ProcessId}"
+                               + $"　时间：{w.TimeUtc.ToLocalTime():HH:mm:ss}");
+            }
             foreach (var e in analysis.Evidence)
                 raw.AppendLine(e);
 

@@ -25,6 +25,7 @@
     <Compile Include="../MemoryLimitJob.cs" />
     <Compile Include="../ImportErrorAnalyzer.cs" />
     <Compile Include="../GameCrashAnalyzer.cs" />
+    <Compile Include="../WerCrashLog.cs" />
     <Compile Include="../ModPrerequisiteService.cs" />
     <Compile Include="../CardWrapPanel.cs" />
     <Compile Include="../DownloadTask.cs" />
