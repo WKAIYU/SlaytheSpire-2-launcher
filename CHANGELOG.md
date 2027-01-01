@@ -2,6 +2,12 @@
 
 每个版本的更新报告会同步发布在 [GitHub Releases](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases) 与本文件。
 
+## 1.9.38
+
+本次更新版本 1.9.38，含以下内容：
+
+1. Nexus API Key 引导弹窗的「打开 API Keys 页面」按钮改为打开 `https://www.nexusmods.com/settings/api-keys`（Nexus 新版设置页里的 API Keys 页面），不再跳旧版个人账户页签地址。
+
 ## 1.9.37
 
 本次更新版本 1.9.37，含以下内容：

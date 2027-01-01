@@ -33,11 +33,14 @@ public partial class NexusKeyDialog : Window
         if (e.LeftButton == MouseButtonState.Pressed) DragMove();
     }
 
+    /// <summary>Nexus API Keys 页面地址（设置页里管理 API Key 的页面）。</summary>
+    public const string ApiKeysUrl = "https://www.nexusmods.com/settings/api-keys";
+
     private void BtnOpenKeys_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            Process.Start(new ProcessStartInfo("https://www.nexusmods.com/users/myaccount?tab=api+keys")
+            Process.Start(new ProcessStartInfo(ApiKeysUrl)
             {
                 UseShellExecute = true
             });
