@@ -1748,6 +1748,36 @@ Console.WriteLine("\n[1.9.30 · 启动器自身更新检查]");
           LauncherUpdateService.ReleasesUrl == "https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases");
     Check("最新 Release 接口地址正确",
           LauncherUpdateService.LatestApiUrl == "https://api.github.com/repos/WKAIYU/SlaytheSpire-2-launcher/releases/latest");
+
+    // 附件挑选：优先 Setup.exe，忽略便携版 zip
+    var assets = new List<(string Name, string Url, long Size)>
+    {
+        ("StS2Launcher-1.9.31-Portable.zip", "https://example.com/portable.zip", 100),
+        ("StS2Launcher-1.9.31-Setup.exe", "https://example.com/setup.exe", 200),
+        ("notes.txt", "https://example.com/notes.txt", 1),
+    };
+    var pick = LauncherUpdateService.SelectInstallerAsset(assets);
+    Check("附件挑选优先 Setup.exe",
+          pick.HasValue && pick.Value.Name == "StS2Launcher-1.9.31-Setup.exe" && pick.Value.Url == "https://example.com/setup.exe",
+          pick?.Name ?? "null");
+
+    var onlyExe = LauncherUpdateService.SelectInstallerAsset(new List<(string Name, string Url, long Size)>
+    {
+        ("StS2Launcher-1.9.31-Portable.zip", "https://example.com/portable.zip", 100),
+        ("StS2Launcher.exe", "https://example.com/launcher.exe", 200),
+    });
+    Check("没有 Setup 附件时退回任意 exe", onlyExe.HasValue && onlyExe.Value.Name == "StS2Launcher.exe", onlyExe?.Name ?? "null");
+
+    var onlyZip = LauncherUpdateService.SelectInstallerAsset(new List<(string Name, string Url, long Size)>
+    {
+        ("StS2Launcher-1.9.31-Portable.zip", "https://example.com/portable.zip", 100),
+    });
+    Check("只有便携版 zip 时不自动安装", !onlyZip.HasValue);
+    Check("空附件列表返回 null", !LauncherUpdateService.SelectInstallerAsset(null).HasValue);
+
+    // 无下载地址时给出明确失败信息
+    var noUrl = await LauncherUpdateService.DownloadInstallerAsync(new LauncherUpdateResult { LatestVersion = "1.9.31" });
+    Check("缺少安装包地址时下载失败并提示", !noUrl.Ok && noUrl.Message.Contains("前往下载"), noUrl.Message);
 }
 
 Console.WriteLine($"\n结果：{pass} 通过 / {fail} 失败");

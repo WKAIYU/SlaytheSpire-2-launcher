@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -26,6 +28,24 @@ public sealed class LauncherUpdateResult
 
     /// <summary>给用户看的结果说明。</summary>
     public string Message { get; set; } = "";
+
+    /// <summary>Release 里匹配到的安装包文件名（如 StS2Launcher-1.9.31-Setup.exe）。</summary>
+    public string InstallerName { get; set; } = "";
+
+    /// <summary>安装包下载地址；没有匹配到安装包时为空。</summary>
+    public string InstallerUrl { get; set; } = "";
+
+    public long InstallerSize { get; set; }
+}
+
+/// <summary>下载更新安装包的结果。</summary>
+public sealed class LauncherDownloadResult
+{
+    public bool Ok { get; set; }
+
+    public string FilePath { get; set; } = "";
+
+    public string Message { get; set; } = "";
 }
 
 /// <summary>
@@ -42,6 +62,7 @@ public static class LauncherUpdateService
         $"https://api.github.com/repos/{Owner}/{Repo}/releases/latest";
 
     private static readonly HttpClient Http = CreateClient();
+    private static readonly HttpClient DownloadHttp = CreateDownloadClient();
 
     private static HttpClient CreateClient()
     {
@@ -49,6 +70,41 @@ public static class LauncherUpdateService
         c.DefaultRequestHeaders.UserAgent.ParseAdd("Sts2Launcher");
         c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return c;
+    }
+
+    private static HttpClient CreateDownloadClient()
+    {
+        // 安装包约 60 MB，不能用接口查询的 15 秒超时
+        var c = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("Sts2Launcher");
+        return c;
+    }
+
+    /// <summary>更新安装包下载到本机的临时目录。</summary>
+    public static string UpdateTempDir => Path.Combine(Path.GetTempPath(), "StS2Launcher-update");
+
+    /// <summary>
+    /// 从 Release 的附件里挑安装包：优先名字带 Setup 的 .exe，其次任意 .exe；
+    /// 便携版 zip 不会被选中。返回 null 表示没有可自动安装的附件。
+    /// </summary>
+    public static (string Name, string Url, long Size)? SelectInstallerAsset(
+        IEnumerable<(string Name, string Url, long Size)> assets)
+    {
+        var list = (assets ?? Enumerable.Empty<(string Name, string Url, long Size)>())
+            .Where(a => !string.IsNullOrWhiteSpace(a.Name) && !string.IsNullOrWhiteSpace(a.Url))
+            .ToList();
+        if (list.Count == 0) return null;
+
+        var setup = list.FirstOrDefault(a =>
+            a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+            a.Name.IndexOf("Setup", StringComparison.OrdinalIgnoreCase) >= 0);
+        if (!string.IsNullOrEmpty(setup.Name)) return setup;
+
+        var exe = list.FirstOrDefault(a =>
+            a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(exe.Name)) return exe;
+
+        return null;
     }
 
     /// <summary>把 "v1.9.30" / "1.9.30-beta+1" 规整成 "1.9.30"。</summary>
@@ -119,8 +175,29 @@ public static class LauncherUpdateService
             res.LatestVersion = latest;
             res.ReleaseUrl = url;
             res.HasUpdate = latest.Length > 0 && CompareVersions(latest, cur) > 0;
+
+            // 解析 Release 附件，找出可自动下载的安装包
+            if (root.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
+            {
+                var assets = new List<(string Name, string Url, long Size)>();
+                foreach (var a in assetsEl.EnumerateArray())
+                {
+                    string an = a.TryGetProperty("name", out var pn) ? (pn.GetString() ?? "") : "";
+                    string au = a.TryGetProperty("browser_download_url", out var pu) ? (pu.GetString() ?? "") : "";
+                    long sz = a.TryGetProperty("size", out var ps) && ps.TryGetInt64(out var sv) ? sv : 0;
+                    assets.Add((an, au, sz));
+                }
+                var pick = SelectInstallerAsset(assets);
+                if (pick.HasValue)
+                {
+                    res.InstallerName = pick.Value.Name;
+                    res.InstallerUrl = pick.Value.Url;
+                    res.InstallerSize = pick.Value.Size;
+                }
+            }
+
             res.Message = res.HasUpdate
-                ? $"发现新版本 v{latest}（当前 v{cur}），可点「前往下载」。"
+                ? $"发现新版本 v{latest}（当前 v{cur}）。"
                 : $"已是最新版本（v{cur}）。";
             return res;
         }
@@ -133,6 +210,68 @@ public static class LauncherUpdateService
         {
             res.Message = "检查更新失败：" + ex.Message;
             return res;
+        }
+    }
+
+    /// <summary>
+    /// 从 GitHub 下载最新版安装包到临时目录（%TEMP%\StS2Launcher-update\），
+    /// 下载完成后返回本地路径，供调用方启动安装向导。
+    /// </summary>
+    public static async Task<LauncherDownloadResult> DownloadInstallerAsync(
+        LauncherUpdateResult update, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        if (update == null || string.IsNullOrWhiteSpace(update.InstallerUrl))
+            return new LauncherDownloadResult { Message = "最新版本没有提供可自动下载的安装包，请点「前往下载」手动下载。" };
+
+        string name = Path.GetFileName(update.InstallerName);
+        if (string.IsNullOrWhiteSpace(name) || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            name = $"StS2Launcher-{update.LatestVersion}-Setup.exe";
+
+        try
+        {
+            Directory.CreateDirectory(UpdateTempDir);
+            string target = Path.Combine(UpdateTempDir, name);
+            string part = target + ".part";
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, update.InstallerUrl);
+            using var resp = await DownloadHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode)
+                return new LauncherDownloadResult { Message = $"下载更新包失败：GitHub 返回 HTTP {(int)resp.StatusCode}。" };
+
+            long total = resp.Content.Headers.ContentLength ?? update.InstallerSize;
+            progress?.Report(0);
+            using (var src = await resp.Content.ReadAsStreamAsync(ct))
+            using (var dst = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
+            {
+                var buf = new byte[1 << 16];
+                long done = 0;
+                int n;
+                while ((n = await src.ReadAsync(buf, 0, buf.Length, ct)) > 0)
+                {
+                    await dst.WriteAsync(buf, 0, n, ct);
+                    done += n;
+                    if (total > 0) progress?.Report(Math.Min(1.0, (double)done / total));
+                }
+            }
+
+            if (total > 0 && new FileInfo(part).Length < total)
+            {
+                try { File.Delete(part); } catch { }
+                return new LauncherDownloadResult { Message = "下载不完整，请重试。" };
+            }
+
+            if (File.Exists(target)) File.Delete(target);
+            File.Move(part, target);
+            progress?.Report(1);
+            return new LauncherDownloadResult { Ok = true, FilePath = target, Message = "更新包下载完成。" };
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new LauncherDownloadResult { Message = "下载更新包超时，请检查网络后重试。" };
+        }
+        catch (Exception ex)
+        {
+            return new LauncherDownloadResult { Message = "下载更新包失败：" + ex.Message };
         }
     }
 }

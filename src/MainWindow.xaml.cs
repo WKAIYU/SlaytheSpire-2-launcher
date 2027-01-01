@@ -3374,7 +3374,7 @@ public partial class MainWindow : Window
         OpenUrl(string.IsNullOrWhiteSpace(url) ? LauncherUpdateService.ReleasesUrl : url);
     }
 
-    /// <summary>检查启动器自身更新：请求 GitHub Releases 最新版本并与当前版本比较。</summary>
+    /// <summary>检查启动器自身更新：请求 GitHub Releases 最新版本并与当前版本比较；有新版本可一键下载安装。</summary>
     private async void BtnCheckLauncherUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (_checkingLauncherUpdate) return;
@@ -3390,20 +3390,85 @@ public partial class MainWindow : Window
             var r = await LauncherUpdateService.CheckAsync(cur);
             AboutUpdateStatus.Text = r.Message;
             HintBar.Text = r.Message;
-            if (r.Ok && r.HasUpdate)
-            {
-                AboutUpdateStatus.Foreground = ThemePalette.AccentBrush;
-                BtnOpenRelease.Tag = r.ReleaseUrl;
-                BtnOpenRelease.Visibility = Visibility.Visible;
-            }
-            else if (!r.Ok)
+
+            if (!r.Ok)
             {
                 AboutUpdateStatus.Foreground = (Brush)FindResource("Warn");
+                return;
             }
+            if (!r.HasUpdate) return;
+
+            AboutUpdateStatus.Foreground = ThemePalette.AccentBrush;
+            BtnOpenRelease.Tag = r.ReleaseUrl;
+            BtnOpenRelease.Visibility = Visibility.Visible;
+
+            var go = ConfirmDialog.Show(this, "发现新版本",
+                $"发现新版本 v{r.LatestVersion}（当前 v{r.CurrentVersion}）。\n\n" +
+                "是否立即从 GitHub 下载最新版安装包并启动安装向导？\n\n" +
+                "下载完成后会自动启动安装向导并退出当前启动器，以便覆盖旧版程序文件；Mod、游戏本体与配置不受影响。",
+                "立即更新");
+            if (!go)
+            {
+                AboutUpdateStatus.Text = $"发现新版本 v{r.LatestVersion}（当前 v{r.CurrentVersion}），可稍后点「检查更新」或「前往下载」。";
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(r.InstallerUrl))
+            {
+                AboutUpdateStatus.Foreground = (Brush)FindResource("Warn");
+                AboutUpdateStatus.Text = "该版本没有提供可自动下载的安装包，请点「前往下载」手动下载。";
+                ConfirmDialog.ShowInfo(this, "发现新版本",
+                    "GitHub Release 里没有找到可自动下载的安装包（Setup.exe）。\n\n请点「前往下载」到 Release 页面手动下载。", success: false);
+                return;
+            }
+
+            AboutUpdateStatus.Foreground = (Brush)FindResource("SubText");
+            AboutUpdateStatus.Text = "正在下载更新包 0%…";
+            BtnOpenRelease.IsEnabled = false;
+            var progress = new Progress<double>(p =>
+            {
+                AboutUpdateStatus.Text = $"正在下载更新包 {Math.Round(p * 100)}%…";
+            });
+            var dl = await LauncherUpdateService.DownloadInstallerAsync(r, progress);
+            if (!dl.Ok)
+            {
+                AboutUpdateStatus.Foreground = (Brush)FindResource("Warn");
+                AboutUpdateStatus.Text = dl.Message;
+                HintBar.Text = dl.Message;
+                ConfirmDialog.ShowInfo(this, "更新失败", dl.Message, success: false);
+                return;
+            }
+
+            AboutUpdateStatus.Foreground = ThemePalette.AccentBrush;
+            AboutUpdateStatus.Text = "更新包已下载，正在启动安装向导…";
+            HintBar.Text = "更新包已下载，正在启动安装向导…";
+            try
+            {
+                var dir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+                Process.Start(new ProcessStartInfo(dl.FilePath)
+                {
+                    WorkingDirectory = Path.GetDirectoryName(dl.FilePath) ?? "",
+                    UseShellExecute = true,
+                    Arguments = $"--dir \"{dir}\""
+                });
+            }
+            catch (Exception ex)
+            {
+                AboutUpdateStatus.Foreground = (Brush)FindResource("Warn");
+                AboutUpdateStatus.Text = "启动安装向导失败：" + ex.Message;
+                ConfirmDialog.ShowInfo(this, "更新失败",
+                    $"更新包已下载到：\n{dl.FilePath}\n\n但启动安装向导失败：{ex.Message}", success: false);
+                return;
+            }
+
+            // 退出当前启动器释放 Sts2Launcher.exe 占用，安装向导才能覆盖旧版程序文件
+            await Task.Delay(350);
+            Application.Current.Shutdown();
         }
         finally
         {
             BtnCheckLauncherUpdate.IsEnabled = true;
+            BtnOpenRelease.IsEnabled = true;
             _checkingLauncherUpdate = false;
         }
     }

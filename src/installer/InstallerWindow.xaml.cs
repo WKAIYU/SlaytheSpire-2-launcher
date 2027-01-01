@@ -25,10 +25,16 @@ namespace StS2Setup
         private string _installDir = "";
         private string _exePath = "";
 
-        public InstallerWindow()
+        public InstallerWindow(string initialDir = null)
         {
             InitializeComponent();
-            PathBox.Text = DefaultInstallDir();
+            var dir = (initialDir ?? "").Trim().Trim('"');
+            if (dir.Length > 0)
+            {
+                try { dir = Path.GetFullPath(dir); }
+                catch { dir = ""; }
+            }
+            PathBox.Text = dir.Length > 0 ? dir : DefaultInstallDir();
             ApplyExeIcon();
         }
 
