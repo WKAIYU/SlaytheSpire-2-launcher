@@ -49,7 +49,8 @@ dotnet publish src\Sts2Launcher.csproj -c Release -r win-x64 --self-contained tr
 | `src/GameCrashAnalyzer.cs` | 游戏崩溃自动分析规则 |
 | `src/ImportErrorAnalyzer.cs` | Mod / 本体导入失败原因分析 |
 | `src/ModDownloadService.cs` 等 | 各下载线路、更新检查、Nexus 登录、图标缓存 |
-| `src/Themes/`、`src/Behaviors/` | IconPark 图标与浅色主题、平滑滚动等附加行为 |
+| `src/Themes/` | IconPark 图标与浅色主题（`Icons.xaml` / `LightTheme.xaml`） |
+| `src/SmoothScrollViewer.cs` | 平滑滚动 `SmoothScrollViewer` / 物理模型（移植自 FluentWpfCore，MIT） |
 | `src/ConfirmDialog.xaml(.cs)`、`src/ErrorAnalysisDialog.xaml(.cs)` | 自定义确认 / 提示弹窗与错误分析弹窗 |
 | `src/installer/` | 安装向导（net48 WPF，内嵌 payload.zip） |
 | `src/tests/` | 单元测试工程（`LauncherTests.csproj`）与 UIA / 打包验证脚本 |

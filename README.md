@@ -70,7 +70,7 @@
 └─ src/
    ├─ *.cs / *.xaml / *.csproj  启动器源码（WPF，.NET 10）
    ├─ Themes/                   IconPark 图标与浅色主题
-   ├─ Behaviors/                平滑滚动等附加行为
+   ├─ SmoothScrollViewer.cs     平滑滚动（移植自 FluentWpfCore，MIT）
    ├─ onlinepatch/              随包内置的联机补丁文件（嵌入资源）
    ├─ vendor/                   7-Zip 组件（LGPL，用于解压 rar / 7z）
    ├─ installer/                安装向导（net48 WPF）
@@ -125,4 +125,5 @@ Mod 启用禁用、Mod 排序、Mod 依赖前置库、Mod 检查更新、Mod 冲
 
 - 解压 `.rar / .7z` 使用 [7-Zip](https://www.7-zip.org/)（LGPL），许可文件见 `src/vendor/`。
 - 界面图标基于字节跳动开源图标库 [IconPark](https://github.com/bytedance/IconPark)（Apache-2.0）。
+- 平滑滚动基于 [FluentWpfCore](https://github.com/TwilightLemon/FluentWpfCore)（MIT）的 `SmoothScrollViewer`「视觉层 / 逻辑层分离」方案，已移植精简到 `src/SmoothScrollViewer.cs` 并保留原 MIT 版权声明。
 - 感谢 AI 在开发过程中的协助。
