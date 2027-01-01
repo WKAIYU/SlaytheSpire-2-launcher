@@ -215,6 +215,7 @@
                     </Grid.ColumnDefinitions>
                     <Button x:Name="BtnVanilla" Grid.Column="0" Style="{StaticResource LaunchSecondary}"
                             Click="BtnVanilla_Click"
+                            ContextMenuOpening="StartCard_ContextMenuOpening"
                             ToolTip="不加载任何 Mod。默认使用已验证的 nomods 参数，完全不改动文件夹。">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -236,6 +237,7 @@
                     </Button>
                     <Button x:Name="BtnModded" Grid.Column="2" Style="{StaticResource LaunchPrimary}"
                             Click="BtnModded_Click"
+                            ContextMenuOpening="StartCard_ContextMenuOpening"
                             ToolTip="正常启动，由游戏自动扫描 exe 同级的 mods 目录。">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -467,6 +469,7 @@
                                                 PreviewMouseMove="ModRow_PreviewMouseMove"
                                                 DragEnter="ModRow_DragEnter" DragLeave="ModRow_DragLeave"
                                                 DragOver="ModRow_DragOver" Drop="ModRow_Drop"
+                                                ContextMenuOpening="ModRow_ContextMenuOpening"
                                                 ToolTip="按住可拖动调整同层级顺序；依赖包会自动前置"
                                                 SnapsToDevicePixels="True">
                                             <Border.Style>
@@ -931,6 +934,7 @@
                                         <Border Margin="0" CornerRadius="8" BorderThickness="1"
                                                 BorderBrush="{StaticResource Line}" Background="White"
                                                 Cursor="Hand" MouseLeftButtonUp="ModCard_Click"
+                                                ContextMenuOpening="DownloadCard_ContextMenuOpening"
                                                 SnapsToDevicePixels="True">
                                             <Border.Style>
                                                 <Style TargetType="Border">
@@ -993,8 +997,14 @@
 
                 <!-- 分页 -->
                 <Grid Grid.Row="4" Margin="0,10,0,0">
-                    <TextBlock x:Name="DownloadPageInfo" Text="" FontSize="11"
-                               Foreground="{StaticResource SubText}" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="DownloadPageInfo" Text="" FontSize="11"
+                                   Foreground="{StaticResource SubText}" VerticalAlignment="Center" />
+                        <Button x:Name="BtnRestoreHidden" Content="恢复已隐藏" Style="{StaticResource GhostButton}"
+                                Height="24" Padding="8,0" FontSize="10.5" Margin="8,0,0,0"
+                                Visibility="Collapsed" Click="BtnRestoreHidden_Click"
+                                ToolTip="清空「不再展示」的隐藏列表，让这些 Mod 重新显示" />
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button x:Name="BtnDownloadPrev" Content="上一页" Style="{StaticResource GhostButton}"
                                 Click="BtnDownloadPrev_Click" />
@@ -1371,9 +1381,6 @@
                                         Style="{StaticResource SideTab}" Click="SideTab_Click" Margin="0,4,0,0" />
                             </StackPanel>
                         </Grid>
-                        <TextBlock Grid.Row="1" Text="设置保存在启动器同目录的 launcher_config.json，不写入游戏存档。"
-                                   FontSize="10.5" Foreground="{StaticResource SubText}" TextWrapping="Wrap"
-                                   VerticalAlignment="Bottom" Margin="8,0,8,6" />
                     </Grid>
                 </Border>
 

@@ -174,6 +174,12 @@ public sealed class LauncherConfig
     /// 没有记录（手动导入、旧版本装的）时退回到「站点更新时间 vs 本地安装时间」比对。
     /// </summary>
     public Dictionary<string, string> ModSiteVersions { get; set; } = new();
+
+    /// <summary>
+    /// 下载页里被「不再展示」隐藏的 Mod：格式为 "来源枚举整数|ModId"。
+    /// 只在下载页过滤显示，不动任何本地文件；可在下载页底部「恢复已隐藏」清空。
+    /// </summary>
+    public List<string> HiddenDownloadMods { get; set; } = new();
 }
 
 public static class ConfigService

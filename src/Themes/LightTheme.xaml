@@ -16,6 +16,7 @@
     <SolidColorBrush x:Key="Hover" Color="#EEF2F7" />
     <SolidColorBrush x:Key="Warn" Color="#B45309" />
     <SolidColorBrush x:Key="WarnSoft" Color="#FFF5E7" />
+    <SolidColorBrush x:Key="Danger" Color="#DC2626" />
 
     <!-- ===== 全局文字：Display 排版 + ClearType，解决小字发糊 ===== -->
     <Style TargetType="TextBlock">

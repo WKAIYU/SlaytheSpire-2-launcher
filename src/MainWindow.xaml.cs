@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private bool _downloadHasMore;
     private string _downloadKeyword = "";
     private bool _downloadLoading;
+    private bool _nexusGuideOpen;
 
     // 下载页顶部线路自检
     private readonly ObservableCollection<LineHealthItem> _lineHealth = new();
@@ -920,9 +921,15 @@ public partial class MainWindow : Window
     /// 行内「更新」按钮：先查尖塔补给站，没有再查 Nexus。
     /// 已是最新 → 列表底部浮一条提示；有新版本 → 弹窗，可在弹窗里直接下载安装。
     /// </summary>
-    private async void ModUpdate_Click(object sender, RoutedEventArgs e)
+    private void ModUpdate_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement fe || fe.DataContext is not ModItem item) return;
+        if (sender is FrameworkElement fe && fe.DataContext is ModItem item)
+            _ = CheckModUpdateAsync(item);
+    }
+
+    /// <summary>检查单个 Mod 的更新（行内按钮与右键菜单共用）。</summary>
+    private async Task CheckModUpdateAsync(ModItem item)
+    {
         if (_busy)
         {
             ShowModToast("正在执行其它操作，请稍候。", 3200);
@@ -1091,9 +1098,12 @@ public partial class MainWindow : Window
             HintBar.Text = "正在执行其它操作，请稍候。";
             return;
         }
+        ToggleModEnabled(item, cb.IsChecked == true);
+    }
 
-        bool want = cb.IsChecked == true;
-
+    /// <summary>启用 / 禁用指定 Mod（勾选框与右键菜单共用）。</summary>
+    private void ToggleModEnabled(ModItem item, bool want)
+    {
         // 待安装（游戏运行中暂存的导入）：只改「装好后是否启用」
         if (!string.IsNullOrEmpty(item.PendingImportSource))
         {
@@ -1153,7 +1163,12 @@ public partial class MainWindow : Window
 
     private void ModDelete_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button btn || btn.DataContext is not ModItem item) return;
+        if (sender is FrameworkElement fe && fe.DataContext is ModItem item) DeleteMod(item);
+    }
+
+    /// <summary>删除指定 Mod（行内按钮与右键菜单共用）。</summary>
+    private void DeleteMod(ModItem item)
+    {
         if (_busy)
         {
             HintBar.Text = "正在执行其它操作，请稍候。";
@@ -1256,7 +1271,12 @@ public partial class MainWindow : Window
 
     private void MoveMod(object sender, int delta)
     {
-        if (sender is not FrameworkElement fe || fe.DataContext is not ModItem item) return;
+        if (sender is FrameworkElement fe && fe.DataContext is ModItem item)
+            MoveModItem(item, delta);
+    }
+
+    private void MoveModItem(ModItem item, int delta)
+    {
         int from = _mods.IndexOf(item);
         if (from < 0) return;
         if (ModScanner.Move(_mods, from, from + delta)) MarkOrderDirty();
@@ -1394,7 +1414,43 @@ public partial class MainWindow : Window
         _downloadPage = 1;
         _downloadKeyword = "";
         DownloadSearchBox.Text = "";
+
+        // Nexus 线路必须先有 API Key：没填时直接弹窗引导填写，填完自动加载列表
+        if (src == ModSource.Nexus && string.IsNullOrWhiteSpace(_cfg.NexusApiKey))
+        {
+            DownloadHint.Visibility = Visibility.Visible;
+            DownloadHint.Text = "Nexus 线路需要先填写 API Key 才能浏览。";
+            _ = GuideNexusKeyAsync();
+            return;
+        }
         _ = LoadDownloadsAsync();
+    }
+
+    /// <summary>选择 Nexus 线路但没填 API Key：弹窗引导填写，保存后立即刷新线路并加载列表。</summary>
+    private async Task GuideNexusKeyAsync()
+    {
+        if (_nexusGuideOpen) return;
+        _nexusGuideOpen = true;
+        try
+        {
+            var key = NexusKeyDialog.Show(this, _cfg.NexusApiKey);
+            if (!string.IsNullOrWhiteSpace(key))
+            {
+                _cfg.NexusApiKey = key.Trim();
+                ConfigService.Save(_cfg);
+                NexusKeyBox.Password = _cfg.NexusApiKey;
+                HintBar.Text = "已保存 Nexus API Key，正在加载 Nexus 线路…";
+                _ = RefreshLineHealthAsync(force: true);
+                await LoadDownloadsAsync();
+            }
+            else
+            {
+                DownloadHint.Visibility = Visibility.Visible;
+                DownloadHint.Text = "Nexus 线路需要填写 API Key 才能浏览；可重新选择 Nexus 线路填写，或到「设置 → 通用」里填写。";
+                HintBar.Text = "未填写 Nexus API Key，Nexus 线路暂不可用。";
+            }
+        }
+        finally { _nexusGuideOpen = false; }
     }
 
     private void BtnDownloadSearch_Click(object sender, RoutedEventArgs e)
@@ -1430,6 +1486,15 @@ public partial class MainWindow : Window
     private void LineHealth_Click(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement fe || fe.DataContext is not LineHealthItem h) return;
+        if (h.Source == ModSource.Nexus && string.IsNullOrWhiteSpace(_cfg.NexusApiKey)
+            && SourceCombo.SelectedIndex == (int)h.Source)
+        {
+            // 已经选中 Nexus 但没填 Key：再点一次状态条也能重新弹出填写引导
+            DownloadHint.Visibility = Visibility.Visible;
+            DownloadHint.Text = "Nexus 线路需要先填写 API Key 才能浏览。";
+            _ = GuideNexusKeyAsync();
+            return;
+        }
         SourceCombo.SelectedIndex = (int)h.Source;
     }
 
@@ -1487,6 +1552,13 @@ public partial class MainWindow : Window
     private async Task LoadDownloadsAsync()
     {
         if (_downloadLoading) return;
+        if (_currentSource == ModSource.Nexus && string.IsNullOrWhiteSpace(_cfg.NexusApiKey))
+        {
+            DownloadHint.Visibility = Visibility.Visible;
+            DownloadHint.Text = "Nexus 线路需要先填写 API Key 才能浏览。";
+            if (!_nexusGuideOpen) _ = GuideNexusKeyAsync();
+            return;
+        }
         _downloadLoading = true;
         DownloadLoading.Visibility = Visibility.Visible;
         DownloadHint.Visibility = Visibility.Collapsed;
@@ -1498,11 +1570,16 @@ public partial class MainWindow : Window
             _downloadCards.Clear();
             if (result.Ok)
             {
-                MarkInstalledCards(result.Cards);
-                foreach (var c in result.Cards) _downloadCards.Add(c);
+                var hidden = new HashSet<string>(_cfg.HiddenDownloadMods ?? new List<string>());
+                var visible = result.Cards.Where(c => !hidden.Contains(HiddenCardKey(c))).ToList();
+                MarkInstalledCards(visible);
+                foreach (var c in visible) _downloadCards.Add(c);
                 _downloadHasMore = result.HasMore;
                 DownloadHint.Visibility = _downloadCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-                if (_downloadCards.Count == 0) DownloadHint.Text = "没有找到匹配的 Mod，换个关键词或线路试试。";
+                if (_downloadCards.Count == 0)
+                    DownloadHint.Text = result.Cards.Count > 0
+                        ? "本页 Mod 已全部被「不再展示」隐藏，可点左下角「恢复已隐藏」重新显示。"
+                        : "没有找到匹配的 Mod，换个关键词或线路试试。";
             }
             else
             {
@@ -1510,6 +1587,7 @@ public partial class MainWindow : Window
                 DownloadHint.Visibility = Visibility.Visible;
                 DownloadHint.Text = result.Message;
             }
+            UpdateHiddenModsButton();
             DownloadPageInfo.Text = $"{ModDownloadService.SourceName(_currentSource)}" +
                 (_downloadKeyword.Length > 0 ? $" · 搜索「{_downloadKeyword}」" : "") +
                 $" · 第 {_downloadPage} 页" + (_downloadHasMore ? " · 还有更多" : "");
@@ -1559,7 +1637,13 @@ public partial class MainWindow : Window
     /// <summary>点击卡片：在启动器内显示详情（异步抓取详情接口）。</summary>
     private void ModCard_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement fe || fe.DataContext is not ModCardItem card) return;
+        if (sender is FrameworkElement fe && fe.DataContext is ModCardItem card)
+            ShowModDetail(card);
+    }
+
+    /// <summary>打开指定 Mod 的详情面板（卡片左键点击与右键菜单共用）。</summary>
+    private void ShowModDetail(ModCardItem card)
+    {
         _currentDetailCard = card;
         _currentDetail = null;
 
@@ -1791,17 +1875,25 @@ public partial class MainWindow : Window
     private void BtnDownloadMod_Click(object sender, RoutedEventArgs e)
     {
         if (_currentDetailCard == null) return;
+        EnqueueModDownload(_currentDetailCard, (text, brushKey) =>
+        {
+            DetailDownloadStatus.Foreground = (System.Windows.Media.Brush)FindResource(brushKey);
+            DetailDownloadStatus.Text = text;
+        });
+    }
 
-        var card = _currentDetailCard;
+    /// <summary>把卡片加入顺序下载队列（详情页按钮与卡片右键菜单共用）。</summary>
+    private void EnqueueModDownload(ModCardItem card, Action<string, string>? setStatus = null)
+    {
+        setStatus ??= (text, _) => HintBar.Text = text;
 
         // 同一个 Mod 已经在队列里 / 正在下载，不重复入队
         var existing = _downloadTasks.FirstOrDefault(t => !t.Done && ReferenceEquals(t.Payload, card));
         if (existing != null)
         {
-            DetailDownloadStatus.Foreground = (System.Windows.Media.Brush)FindResource("SubText");
-            DetailDownloadStatus.Text = existing.Queued
+            setStatus(existing.Queued
                 ? $"这个 Mod 已经在下载队列里了（第 {existing.QueuePosition} 位）。"
-                : "这个 Mod 正在下载中。";
+                : "这个 Mod 正在下载中。", "SubText");
             return;
         }
 
@@ -1819,11 +1911,9 @@ public partial class MainWindow : Window
         _downloadQueue.Add(new PendingDownload { Card = card, Task = task });
         RefreshDownloadBadge();
 
-        DetailDownloadStatus.Foreground = (System.Windows.Media.Brush)FindResource(
-            wasBusy ? "Text" : "SubText");
-        DetailDownloadStatus.Text = wasBusy
+        setStatus(wasBusy
             ? $"已加入下载队列（第 {_downloadQueue.Count} 位），前面的下完会自动开始。"
-            : "准备下载…";
+            : "准备下载…", wasBusy ? "Text" : "SubText");
 
         _ = PumpDownloadsAsync();
     }
@@ -3355,6 +3445,193 @@ public partial class MainWindow : Window
         CatalogViewBox.Text = LocalModCatalog.Render(diffs, source);
         int changed = diffs.Count(d => d.Kind == CatalogDiffKind.VersionChanged);
         HintBar.Text = $"本地比对完成：{diffs.Count} 项，其中版本不同 {changed} 项（只读，未改动任何文件）。";
+    }
+
+    // ===== 右键菜单 =====
+
+    private static MenuItem MakeMenuItem(string header, Action onClick, string? iconKey = null,
+        bool enabled = true, Brush? foreground = null)
+    {
+        var mi = new MenuItem { Header = header, IsEnabled = enabled };
+        if (foreground != null) mi.Foreground = foreground;
+        if (!string.IsNullOrEmpty(iconKey) && Application.Current.TryFindResource(iconKey) is Geometry geo)
+        {
+            var path = new System.Windows.Shapes.Path
+            {
+                Data = geo,
+                Width = 14,
+                Height = 14,
+                Stretch = Stretch.Uniform,
+                StrokeThickness = 1.2,
+                StrokeLineJoin = PenLineJoin.Round,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round
+            };
+            path.SetBinding(System.Windows.Shapes.Path.StrokeProperty,
+                new System.Windows.Data.Binding("Foreground")
+                {
+                    RelativeSource = new System.Windows.Data.RelativeSource(
+                        System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(MenuItem), 1)
+                });
+            mi.Icon = path;
+        }
+        mi.Click += (_, _) => onClick();
+        return mi;
+    }
+
+    private static void ShowContextMenu(FrameworkElement target, ContextMenu menu, ContextMenuEventArgs e)
+    {
+        e.Handled = true;
+        menu.PlacementTarget = target;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>开始页两个启动卡片的右键菜单：启动方式 + 常用目录/日志入口。</summary>
+    private void StartCard_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement fe) return;
+        bool canLaunch = !_busy && !GameRunningNow;
+        var menu = new ContextMenu();
+        menu.Items.Add(MakeMenuItem("原版运行", () => LaunchGame(false), "IpPlay", canLaunch));
+        menu.Items.Add(MakeMenuItem("加 Mod 运行", () => LaunchGame(true), "IpPlay", canLaunch));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MakeMenuItem("打开游戏目录", () => OpenPath(Paths.Root, false), "IpFolder"));
+        menu.Items.Add(MakeMenuItem("打开 mods 目录", () =>
+        {
+            Paths.EnsureDirs();
+            OpenPath(Paths.ModsDir, false);
+        }, "IpFolder"));
+        menu.Items.Add(MakeMenuItem("打开启动器日志", () =>
+        {
+            if (!File.Exists(Paths.LogPath)) Log.Write("（日志已创建）");
+            OpenPath(Paths.LogPath, true);
+        }, "IpInfo"));
+        ShowContextMenu(fe, menu, e);
+    }
+
+    /// <summary>Mod 管理列表里右键某个 Mod 的菜单。</summary>
+    private void ModRow_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not ModItem item) return;
+        var menu = new ContextMenu();
+        menu.Items.Add(MakeMenuItem(item.IsEnabled ? "禁用" : "启用",
+            () => ToggleModEnabled(item, !item.IsEnabled),
+            item.IsEnabled ? "IpClose" : "IpCheck"));
+        menu.Items.Add(MakeMenuItem("检查更新", () => _ = CheckModUpdateAsync(item), "IpDownload", !_busy));
+        menu.Items.Add(MakeMenuItem("重命名", () => RenameMod(item), "IpEdit"));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MakeMenuItem("上移", () => MoveModItem(item, -1), "IpUp"));
+        menu.Items.Add(MakeMenuItem("下移", () => MoveModItem(item, 1), "IpDown"));
+        menu.Items.Add(MakeMenuItem("打开所在目录", () => OpenModFolder(item), "IpFolder"));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MakeMenuItem("删除", () => DeleteMod(item), "IpDelete", true, (Brush)FindResource("Danger")));
+        ShowContextMenu(fe, menu, e);
+    }
+
+    private void OpenModFolder(ModItem item)
+    {
+        var dir = item.SourceDir;
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+        {
+            HintBar.Text = "找不到该 Mod 的目录。";
+            return;
+        }
+        OpenPath(dir, false);
+    }
+
+    /// <summary>Mod 下载页右键卡片的菜单。</summary>
+    private void DownloadCard_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not ModCardItem card) return;
+        bool hasUrl = !string.IsNullOrWhiteSpace(card.DetailUrl);
+        var menu = new ContextMenu();
+        menu.Items.Add(MakeMenuItem("查看详情", () => ShowModDetail(card), "IpInfo"));
+        menu.Items.Add(MakeMenuItem("下载", () => EnqueueModDownload(card), "IpDownload"));
+        menu.Items.Add(MakeMenuItem("在原站查看", () => OpenUrl(card.DetailUrl), "IpRight", hasUrl));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MakeMenuItem("复制 Mod 名称",
+            () => CopyToClipboard(card.Name, $"已复制 Mod 名称：「{card.Name}」。"), "IpCopy"));
+        menu.Items.Add(MakeMenuItem("复制原站链接",
+            () => CopyToClipboard(card.DetailUrl, "已复制原站链接。"), "IpCopy", hasUrl));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MakeMenuItem("不再展示", () => HideDownloadCard(card), "IpClose", true, (Brush)FindResource("Danger")));
+        ShowContextMenu(fe, menu, e);
+    }
+
+    private void CopyToClipboard(string text, string okMessage)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            HintBar.Text = "没有可复制的内容。";
+            return;
+        }
+        try
+        {
+            for (int i = 0; ; i++)
+            {
+                try { Clipboard.SetText(text); break; }
+                catch (Exception) when (i < 2) { System.Threading.Thread.Sleep(50); }
+            }
+            HintBar.Text = okMessage;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("复制失败: " + ex.Message);
+            HintBar.Text = "复制失败：" + ex.Message;
+        }
+    }
+
+    // ===== 下载页：不再展示 / 恢复已隐藏 =====
+
+    private static string HiddenCardKey(ModCardItem c) => $"{(int)c.Source}|{c.Id}";
+
+    private void UpdateHiddenModsButton()
+    {
+        int n = _cfg.HiddenDownloadMods?.Count ?? 0;
+        if (BtnRestoreHidden == null) return;
+        BtnRestoreHidden.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BtnRestoreHidden.Content = $"恢复已隐藏（{n}）";
+    }
+
+    private void HideDownloadCard(ModCardItem card)
+    {
+        _cfg.HiddenDownloadMods ??= new List<string>();
+        var key = HiddenCardKey(card);
+        if (!_cfg.HiddenDownloadMods.Contains(key))
+        {
+            _cfg.HiddenDownloadMods.Add(key);
+            ConfigService.Save(_cfg);
+        }
+        _downloadCards.Remove(card);
+        if (ReferenceEquals(_currentDetailCard, card))
+        {
+            _currentDetailCard = null;
+            _currentDetail = null;
+            ModDetailPanel.Visibility = Visibility.Collapsed;
+        }
+        if (_downloadCards.Count == 0)
+        {
+            DownloadHint.Visibility = Visibility.Visible;
+            DownloadHint.Text = "本页 Mod 已全部被「不再展示」隐藏，可点左下角「恢复已隐藏」重新显示。";
+        }
+        UpdateHiddenModsButton();
+        HintBar.Text = $"已不再展示「{card.Name}」，可点左下角「恢复已隐藏」重新显示。";
+    }
+
+    private void BtnRestoreHidden_Click(object sender, RoutedEventArgs e)
+    {
+        int n = _cfg.HiddenDownloadMods?.Count ?? 0;
+        if (n == 0)
+        {
+            HintBar.Text = "当前没有被隐藏的 Mod。";
+            return;
+        }
+        _cfg.HiddenDownloadMods!.Clear();
+        ConfigService.Save(_cfg);
+        UpdateHiddenModsButton();
+        HintBar.Text = $"已恢复 {n} 个被隐藏的 Mod。";
+        _ = LoadDownloadsAsync();
     }
 
     // ===== 关于页 =====

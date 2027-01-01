@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Sts2Launcher.Models;
@@ -286,21 +288,11 @@ public static class ModDownloadService
                     break;
 
                 case ModSource.Apricity:
-                    var probeId = await ProbeApricityList(ct);
-                    var dl = await SteamWorkshopDownloadService.ProbeDownloadAsync(probeId, force, ct);
-                    if (dl.Ok)
-                    {
-                        r.State = LineHealthState.Ok;
-                        r.Detail = "可浏览 · 可下载";
-                        r.Tooltip = "尖塔补给站正常：列表与下载接口都通。";
-                    }
-                    else
-                    {
-                        r.State = LineHealthState.Degraded;
-                        r.Detail = "可浏览 · 下载不通";
-                        r.Tooltip = "尖塔补给站能列 Mod，但下载接口不可用：" + dl.Message +
-                                    "\n这是站点那边的故障（它自己的网页与浏览器扩展同时也下不了），换线路或稍后再试。";
-                    }
+                    // 尖塔补给站：直接读取它自带的服务状态页 /health 内容，不再逐个探测列表与下载接口
+                    var health = await ProbeApricityHealth(ct);
+                    r.State = health.State;
+                    r.Detail = health.Detail;
+                    r.Tooltip = health.Tooltip;
                     break;
 
                 case ModSource.WanJia:
@@ -362,14 +354,80 @@ public static class ModDownloadService
         resp.EnsureSuccessStatusCode();
     }
 
-    /// <summary>尖塔补给站：取 1 条，顺带返回它的 publishedFileId 给下载探测用。</summary>
-    private static async Task<string> ProbeApricityList(CancellationToken ct)
+    /// <summary>尖塔补给站：读取官方服务状态页 https://workshop.apricityx.top/health 的内容判断健康状态。</summary>
+    private static async Task<(LineHealthState State, string Detail, string Tooltip)> ProbeApricityHealth(CancellationToken ct)
     {
-        var url = "https://workshop.apricityx.top/api/workshop/mods?appId=2868840&page=1&pageSize=1&sort=subscriptions";
-        using var doc = JsonDocument.Parse(await GetText(url, null, ct));
-        var items = doc.RootElement.GetProperty("items");
-        if (items.GetArrayLength() == 0) throw new InvalidOperationException("站点没有返回任何 Mod");
-        return GetStr(items[0], "publishedFileId");
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApricityHealthUrl);
+        req.Headers.UserAgent.ParseAdd(UA);
+        req.Headers.Accept.ParseAdd("text/html,application/xhtml+xml");
+        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        resp.EnsureSuccessStatusCode();
+        var html = await resp.Content.ReadAsStringAsync(ct);
+        return ParseApricityHealth(html);
+    }
+
+    public const string ApricityHealthUrl = "https://workshop.apricityx.top/health";
+
+    /// <summary>
+    /// 解析尖塔补给站 /health 页面：
+    /// 横幅 &lt;section class="is-operational health-banner"&gt; 给出整体状态（is-operational / is-degraded / is-outage），
+    /// 同时抓取标题、说明、正常组件数与近 24 小时可用率放进提示里。
+    /// </summary>
+    public static (LineHealthState State, string Detail, string Tooltip) ParseApricityHealth(string html)
+    {
+        html ??= "";
+        bool ok = false, degraded = false, outage = false;
+
+        var banner = Regex.Match(html, @"<section[^>]*class=""([^""]*health-banner[^""]*)""", RegexOptions.IgnoreCase);
+        if (banner.Success)
+        {
+            var cls = banner.Groups[1].Value;
+            ok = cls.Contains("is-operational", StringComparison.OrdinalIgnoreCase);
+            degraded = cls.Contains("is-degraded", StringComparison.OrdinalIgnoreCase);
+            outage = cls.Contains("is-outage", StringComparison.OrdinalIgnoreCase);
+        }
+        if (!ok && !degraded && !outage)
+        {
+            // 兜底：页面内嵌数据里的整体状态字段，如 "OPERATIONAL","所有系统运行正常","..."
+            var m = Regex.Match(html, @"""(OPERATIONAL|DEGRADED|OUTAGE)"",""[^""]*""");
+            if (m.Success)
+            {
+                var v = m.Groups[1].Value;
+                ok = v == "OPERATIONAL";
+                degraded = v == "DEGRADED";
+                outage = v == "OUTAGE";
+            }
+        }
+        if (!ok && !degraded && !outage)
+            throw new InvalidOperationException("服务状态页内容无法识别（没有找到运行状态）");
+
+        string headline = HtmlText(html, @"<h2[^>]*>([\s\S]*?)</h2>");
+        string summary = HtmlText(html, @"<p[^>]*>([\s\S]*?)</p>");
+        string avail = Regex.Match(html, @"近\s*24\s*小时综合可用率\s*</dt>\s*<dd>([^<]+)</dd>").Groups[1].Value.Trim();
+        string comp = Regex.Match(html, @"正常组件\s*</dt>\s*<dd>([^<]+)</dd>").Groups[1].Value.Trim();
+        string extra = "";
+        if (comp.Length > 0 || avail.Length > 0)
+            extra = "\n" + (comp.Length > 0 ? $"正常组件 {comp}" : "") +
+                    (avail.Length > 0 ? $"　近 24 小时综合可用率 {avail}" : "");
+
+        if (headline.Length == 0)
+            headline = ok ? "所有系统运行正常" : degraded ? "部分服务异常" : "服务中断";
+        string head = headline;
+        string sum = summary.Length > 0 ? "。" + summary : "";
+        if (ok)
+            return (LineHealthState.Ok, "运行正常", $"尖塔补给站服务状态页显示：{head}{sum}{extra}");
+        if (outage)
+            return (LineHealthState.Down, "服务中断", $"尖塔补给站服务状态页显示：{head}{sum}{extra}");
+        return (LineHealthState.Degraded, "部分异常", $"尖塔补给站服务状态页显示：{head}{sum}{extra}");
+    }
+
+    private static string HtmlText(string html, string pattern)
+    {
+        var m = Regex.Match(html, pattern, RegexOptions.IgnoreCase);
+        if (!m.Success) return "";
+        var s = Regex.Replace(m.Groups[1].Value, @"<[^>]+>", " ");
+        s = WebUtility.HtmlDecode(s);
+        return Regex.Replace(s, @"\s+", " ").Trim();
     }
 
     private static async Task ProbeWanJia(CancellationToken ct)

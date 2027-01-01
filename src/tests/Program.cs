@@ -1780,6 +1780,38 @@ Console.WriteLine("\n[1.9.30 · 启动器自身更新检查]");
     Check("缺少安装包地址时下载失败并提示", !noUrl.Ok && noUrl.Message.Contains("前往下载"), noUrl.Message);
 }
 
+Console.WriteLine("\n[1.9.32 · 尖塔补给站健康检查改用 /health 状态页]");
+{
+    Check("地址指向 /health 页", ModDownloadService.ApricityHealthUrl == "https://workshop.apricityx.top/health");
+
+    var okHtml = "<section class=\"is-operational health-banner\"><h2>所有系统运行正常</h2>" +
+                 "<p>站点核心服务与 Steam 上游链路均响应正常，可正常检索与下载模组。</p>" +
+                 "<dl><div><dt>近 24 小时综合可用率</dt><dd>99.97%</dd></div>" +
+                 "<div><dt>正常组件</dt><dd>5 / 5</dd></div></dl>";
+    var h1 = ModDownloadService.ParseApricityHealth(okHtml);
+    Check("运行正常页面 → Ok", h1.State == LineHealthState.Ok && h1.Detail == "运行正常", h1.Tooltip);
+    Check("提示里带标题、可用率与组件数",
+          h1.Tooltip.Contains("所有系统运行正常") && h1.Tooltip.Contains("99.97%") && h1.Tooltip.Contains("5 / 5"),
+          h1.Tooltip);
+
+    var degHtml = "<section class=\"is-degraded health-banner\"><h2>部分服务性能降级</h2><p>Steam 创意工坊社区响应较慢。</p>";
+    var h2 = ModDownloadService.ParseApricityHealth(degHtml);
+    Check("降级页面 → Degraded", h2.State == LineHealthState.Degraded && h2.Tooltip.Contains("部分服务性能降级"), h2.Tooltip);
+
+    var outHtml = "<section class=\"is-outage health-banner\"><h2>核心服务中断</h2><p>后端 API 无响应。</p>";
+    var h3 = ModDownloadService.ParseApricityHealth(outHtml);
+    Check("中断页面 → Down", h3.State == LineHealthState.Down && h3.Detail == "服务中断", h3.Tooltip);
+
+    var payloadOnly = "\"overallStatus\":5,\"OPERATIONAL\",\"所有系统运行正常\",\"站点核心服务与 Steam 上游链路均响应正常。\"";
+    var h4 = ModDownloadService.ParseApricityHealth(payloadOnly);
+    Check("无横幅时用内嵌状态兜底", h4.State == LineHealthState.Ok, h4.Tooltip);
+
+    bool threw = false;
+    try { ModDownloadService.ParseApricityHealth("<html>nothing</html>"); }
+    catch (InvalidOperationException) { threw = true; }
+    Check("无法识别页面内容时抛异常", threw);
+}
+
 Console.WriteLine($"\n结果：{pass} 通过 / {fail} 失败");
 return fail == 0 ? 0 : 1;
 

@@ -1,0 +1,77 @@
+<Window x:Class="Sts2Launcher.NexusKeyDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Sts2Launcher"
+        Title="填写 Nexus API Key"
+        Width="440" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        Background="Transparent" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType"
+        FontFamily="Microsoft YaHei UI, Segoe UI, sans-serif">
+
+    <Border Margin="16" Background="{StaticResource AppBg}" BorderBrush="#C2CEDD" BorderThickness="1"
+            CornerRadius="10">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="6" Direction="270" Opacity="0.30" Color="#1C2532" />
+        </Border.Effect>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 标题栏：与启动器、其它弹窗一致（白底 + ∇ logo + 关闭） -->
+            <Border Grid.Row="0" Background="White" CornerRadius="9,9,0,0"
+                    BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"
+                    MouseLeftButtonDown="TitleBar_MouseDown">
+                <Grid Margin="16,0" Height="44">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="20" Height="20" CornerRadius="5"
+                                Background="{StaticResource AppLogoBrush}" Margin="0,0,8,0">
+                            <TextBlock Text="&#x2207;" Foreground="White" FontSize="13" FontWeight="SemiBold"
+                                       FontFamily="Cambria, Times New Roman, Georgia, serif"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="填写 Nexus API Key" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{StaticResource Text}" />
+                    </StackPanel>
+                    <Button Style="{StaticResource CloseButton}"
+                            Width="30" Height="30" HorizontalAlignment="Right"
+                            Click="BtnClose_Click" ToolTip="关闭">
+                        <Path Width="12" Height="12" Data="{StaticResource IpClose}"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.2" Stretch="Uniform" Fill="Transparent"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Row="1" Margin="20,16,20,18">
+                <TextBlock Text="Nexus Mods 线路需要 Personal API Key 才能浏览和搜索 Mod。"
+                           FontSize="12.5" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+                <TextBlock Text="在 nexusmods.com 登录 → Settings → API Keys 生成后复制到下方。API Key 只保存在本机 launcher_config.json，仅用于请求 Nexus API。"
+                           FontSize="11" Foreground="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+
+                <Button x:Name="BtnOpenKeys" Content="打开 API Keys 页面" Style="{StaticResource GhostButton}"
+                        HorizontalAlignment="Left" Height="28" Margin="-10,10,0,0"
+                        Click="BtnOpenKeys_Click"
+                        ToolTip="在浏览器打开 Nexus 的 API Keys 页面（需先登录 nexusmods.com）" />
+
+                <PasswordBox x:Name="KeyBox" Height="32" FontSize="12" Margin="0,10,0,0"
+                             PasswordChar="●" VerticalContentAlignment="Center" Padding="10,0"
+                             KeyDown="KeyBox_KeyDown"
+                             ToolTip="粘贴 Nexus Personal API Key" />
+                <TextBlock x:Name="HintText" FontSize="10.5" Foreground="{StaticResource Warn}"
+                           Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                    <Button x:Name="BtnCancel" Content="取消" Style="{StaticResource GhostButton}"
+                            IsCancel="True" Click="BtnCancel_Click" Width="88" Height="30" />
+                    <Button x:Name="BtnOk" Content="保存并加载" Style="{StaticResource PrimaryButton}"
+                            IsDefault="True" Click="BtnOk_Click" Margin="10,0,0,0" Height="30" Padding="14,0" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>
