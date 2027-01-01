@@ -1881,10 +1881,10 @@
             </Grid>
         </Grid>
 
-        <!-- ===== 侧边 Toast 通知（右下角）：深色粗竖线 + 图标 + 浅色底 ===== -->
+        <!-- ===== 侧边 Toast 通知（右下角）：长方形（直角）+ 深色粗竖线 + 图标 + 浅色底 ===== -->
         <Border x:Name="ToastHost" Grid.Row="0" Grid.RowSpan="3"
                 HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                Margin="0,0,22,20" MaxWidth="380" CornerRadius="8"
+                Margin="0,0,24,22" MaxWidth="460" MinWidth="200" CornerRadius="0"
                 Background="#E9F3FD" BorderBrush="#BBD9F5" BorderThickness="1"
                 Visibility="Collapsed" Opacity="0" Panel.ZIndex="100"
                 IsHitTestVisible="False" RenderTransformOrigin="1,0.5">
@@ -1892,24 +1892,24 @@
                 <TranslateTransform x:Name="ToastShift" X="0" />
             </Border.RenderTransform>
             <Border.Effect>
-                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270"
-                                  Opacity="0.18" Color="#1C2532" />
+                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270"
+                                  Opacity="0.20" Color="#1C2532" />
             </Border.Effect>
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="4" />
+                    <ColumnDefinition Width="6" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Border x:Name="ToastBar" Grid.Column="0" CornerRadius="8,0,0,8" Background="#1B7AD6" />
-                <Path x:Name="ToastIcon" Grid.Column="1" Width="18" Height="18" Margin="12,12,0,12"
-                      Stretch="Uniform" StrokeThickness="1.8" Stroke="#1B7AD6" Fill="Transparent"
+                <Border x:Name="ToastBar" Grid.Column="0" CornerRadius="0" Background="#1B7AD6" />
+                <Path x:Name="ToastIcon" Grid.Column="1" Width="22" Height="22" Margin="16,14,0,14"
+                      Stretch="Uniform" StrokeThickness="2" Stroke="#1B7AD6" Fill="Transparent"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                       VerticalAlignment="Center" Data="{StaticResource IpInfo}" />
-                <TextBlock x:Name="ToastText" Grid.Column="2" Text="" FontSize="12"
-                           Foreground="{StaticResource Text}" Margin="10,11,14,11"
+                <TextBlock x:Name="ToastText" Grid.Column="2" Text="" FontSize="13.5"
+                           Foreground="{StaticResource Text}" Margin="12,13,18,13"
                            TextWrapping="Wrap" VerticalAlignment="Center"
-                           MaxWidth="320" MaxHeight="110" TextTrimming="CharacterEllipsis" />
+                           MaxWidth="390" MaxHeight="140" TextTrimming="CharacterEllipsis" />
             </Grid>
         </Border>
     </Grid>

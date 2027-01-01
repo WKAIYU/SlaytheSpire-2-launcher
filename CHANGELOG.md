@@ -2,6 +2,13 @@
 
 每个版本的更新报告会同步发布在 [GitHub Releases](https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases) 与本文件。
 
+## 1.9.34
+
+本次更新版本 1.9.34，含以下内容：
+
+1. 右下角 Toast 通知改为直角长方形（去掉圆角），并整体放大：竖线更粗（6px）、图标 22px、文字 13.5px、最大宽度 460px。
+2. 发布目录不再保留历史旧版本，仅保留当前最新版本的安装包、便携版与目录（历史版本统一在 GitHub Releases 与 git 中管理）。
+
 ## 1.9.33
 
 本次更新版本 1.9.33，含以下内容：
