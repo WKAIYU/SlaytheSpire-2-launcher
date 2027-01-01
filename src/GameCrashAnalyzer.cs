@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Sts2Launcher.Models;
 using Sts2Launcher.Services;
 
 namespace Sts2Launcher.Services;
@@ -149,6 +150,27 @@ public static class GameCrashAnalyzer
     }
 
     /// <summary>
+    /// godot.log 是否来自本次运行：Godot 的日志是缓冲写入，启动几秒内就崩溃时可能一个字都没落盘，
+    /// 此时 godot.log 还是上一局的内容——绝不能拿旧日志里的报错当成这次崩溃的证据（否则会把上一局
+    /// 的无关异常，比如每日挑战成绩上传失败，误判成这次崩溃的原因）。
+    /// 没有提供启动时间（旧调用 / 单元测试）时不过滤，视为可用。
+    /// </summary>
+    internal static bool HasFreshGameLog(GameCrashContext ctx)
+    {
+        if (ctx == null) return false;
+        if (string.IsNullOrEmpty(ctx.GodotLogPath) || !File.Exists(ctx.GodotLogPath)) return false;
+        if (ctx.StartedUtc is not DateTime started) return true;
+        try
+        {
+            var startUtc = started.Kind == DateTimeKind.Local ? started.ToUniversalTime() : started;
+            var lastWrite = File.GetLastWriteTimeUtc(ctx.GodotLogPath);
+            // 留 2 秒容差：文件时间与启动时间戳的计时粒度 / 时钟误差
+            return lastWrite >= startUtc.AddSeconds(-2);
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
     /// 收集错误证据：优先 sentry fatal 记录（信息最全），再 godot.log 的 [ERROR] / 异常栈行。
     /// </summary>
     internal static List<string> CollectEvidence(GameCrashContext ctx)
@@ -169,25 +191,32 @@ public static class GameCrashAnalyzer
         // 信息量大的行（带异常类型 / Mod 名）排前面，弹窗里优先展示
         result.Sort((x, y) => InfoScore(y).CompareTo(InfoScore(x)));
 
-        // godot.log：本次运行之后的 [ERROR] / 异常栈 / 崩溃行
+        // godot.log：只采信「本次运行写过」的日志，避免上一局的旧日志冒充本次崩溃证据
         if (!string.IsNullOrEmpty(ctx.GodotLogPath) && File.Exists(ctx.GodotLogPath))
         {
-            string[] lines;
-            try { lines = File.ReadAllLines(ctx.GodotLogPath); }
-            catch { lines = Array.Empty<string>(); }
-
-            foreach (var raw in lines)
+            if (!HasFreshGameLog(ctx))
             {
-                var l = raw.Trim();
-                if (!IsErrorLine(l)) continue;
+                Log.Write("本次运行没有写出新的 godot.log（仍是上一局的旧日志），已忽略旧日志里的报错以免误判。");
+            }
+            else
+            {
+                string[] lines;
+                try { lines = File.ReadAllLines(ctx.GodotLogPath); }
+                catch { lines = Array.Empty<string>(); }
 
-                // 已知噪声：正常的 Steamworks 信息行、资源泄漏提示
-                if (l.Contains("Steamworks") && l.Contains("[INFO]")) continue;
-                if (l.Contains("RID") && l.Contains("leaked")) continue;
-                if (l.Contains("shaders") && l.Contains("never freed")) continue;
-                if (l.Contains("resources still in use")) continue;
+                foreach (var raw in lines)
+                {
+                    var l = raw.Trim();
+                    if (!IsErrorLine(l)) continue;
 
-                AddUnique(result, l);
+                    // 已知噪声：正常的 Steamworks 信息行、资源泄漏提示
+                    if (l.Contains("Steamworks") && l.Contains("[INFO]")) continue;
+                    if (l.Contains("RID") && l.Contains("leaked")) continue;
+                    if (l.Contains("shaders") && l.Contains("never freed")) continue;
+                    if (l.Contains("resources still in use")) continue;
+
+                    AddUnique(result, l);
+                }
             }
         }
 
@@ -552,6 +581,44 @@ public static class GameCrashAnalyzer
                 "如果刚更新了游戏版本，多半是该 Mod 还没适配，等更新或回滚游戏版本。");
         }
 
+        // ---------- 6d) Steam 每日挑战 / 排行榜成绩上传失败 ----------
+        // 典型日志：
+        //   ERROR: Invalid Task ID
+        //   [ERROR] System.IO.IOException: Steam score upload failed!
+        //   at MegaCrit.Sts2.Core.Platform.Steam.SteamLeaderboardStrategy.UploadLocalScore(...)
+        //   at MegaCrit.Sts2.Core.Daily.DailyRunUtility.UploadScore(...)
+        //   at MegaCrit.Sts2.Core.Helpers.TaskHelper.LogTaskExceptions(Task task)
+        // 每日挑战结算时向 Steam 排行榜上传成绩失败（Steamworks 调用返回无效任务句柄）。游戏用
+        // TaskHelper.LogTaskExceptions 记下这条异常后通常继续运行；它本身不是致命栈，但说明 Steam 接口 /
+        // steam_api64 状态异常（联机补丁替换了 steam_api64.dll 时最常见），也可能伴随随后的访问冲突。
+        bool steamScoreUpload =
+            HasAny(all, "Steam score upload failed", "UploadLocalScore", "SteamLeaderboardStrategy",
+                    "DailyRunUtility.UploadScore")
+            || (Has(all, "Invalid Task ID") && HasAny(all, "Steam", "DailyRun", "Leaderboard", "score upload"));
+        // 日志里同时有真正的致命栈（Fatal error / AccessViolationException）时，让后面的 coreclr 规则优先，
+        // 成绩上传失败只是被 TaskHelper 记下来的非致命任务异常，不是崩溃元凶
+        bool hasFatalStack = HasRx(all, @"Fatal error\.\s*0x[0-9A-Fa-f]{8}")
+            || HasAny(all, "AccessViolationException", "Unhandled exception");
+        if (steamScoreUpload && !hasFatalStack)
+        {
+            var scoreCulprits = DetectCulpritMods(evidence);
+            bool scoreExit5 = ctx.ExitCode is int sc && AsUInt(sc) == 0xC0000005;
+            var scoreTips = new List<string>
+            {
+                "日志里的「Steam score upload failed!」+「Invalid Task ID」表示每日挑战结算时向 Steam 排行榜上传成绩失败（Steamworks 调用返回无效的任务句柄），是 Steam 接口 / steam_api64 的问题，不是存档或显卡问题。",
+                "装了联机补丁优先排查它：联机补丁会替换 data_sts2_windows_x86_64\\steam_api64.dll 并加载 winmm.dll 等代理 DLL，对排行榜 / 每日挑战上传支持不完整，容易出现 Invalid Task ID。到「设置 → 联机补丁」点「一键关闭联机补丁」，或直接用「原版运行」对比。",
+                "没装联机补丁：确认 Steam 客户端已启动并在线（不是离线模式）、网络正常，重启 Steam 后再启动游戏；在 Steam 里验证游戏文件完整性，确保 steam_api64.dll 是原版。",
+                "如果只在每日挑战结算 / 上传成绩时退出：先开普通模式（非每日挑战）或断网单机测试，确认是否只在联网上传成绩时触发。",
+                scoreCulprits.Count > 0
+                    ? $"日志里还点名了 {string.Join(" / ", scoreCulprits.Take(4))}：如果它们改过角色 / UI / 结算界面，先把这些 Mod 全部禁用再打一次每日挑战对比。"
+                    : "仍以 0xC0000005 退出且没有致命错误栈：把设置 → 内存的上限改成「自动 / 关闭」，并逐个禁用 Mod 定位（先禁用最近启用 / 更新的 Mod）。"
+            };
+            return Make(
+                "Steam 每日挑战 / 排行榜成绩上传失败（Steam score upload failed / Invalid Task ID）"
+                + (scoreExit5 ? "，随后进程以 0xC0000005（访问冲突）退出" : ""),
+                scoreTips.ToArray());
+        }
+
         // ---------- 4) .NET 运行时致命错误（coreclr 访问冲突 / 快速失败） ----------
         bool coreclrFatal =
             HasRx(all, @"Fatal error\.\s*0x[0-9A-Fa-f]{8}")
@@ -786,31 +853,49 @@ public static class GameCrashAnalyzer
         }
 
         // ---------- 17) ModLoadReport 里是否有失败项（兜底：Sentry 无明文可用时） ----------
-        try
+        // 只在本次运行写过日志时才读：旧日志里的加载失败与这次崩溃无关
+        if (HasFreshGameLog(ctx))
         {
-            var report = ModLoadLog.Read();
-            if (report.Failed.Count > 0)
+            try
             {
-                var names = report.Failed.Select(f => f.Mod).Take(3);
-                return Make(
-                    "Mod 加载失败导致游戏启动中止（" + string.Join(" / ", names) + "）",
-                    "游戏日志显示有 Mod 加载失败，通常是版本不兼容或缺前置。",
-                    "在「加载诊断」查看失败 Mod 的具体异常，逐个更新或禁用。",
-                    "必要时回滚到与这批 Mod 兼容的游戏版本再试。");
+                var report = ModLoadLog.Read();
+                if (report.Failed.Count > 0)
+                {
+                    var names = report.Failed.Select(f => f.Mod).Take(3);
+                    return Make(
+                        "Mod 加载失败导致游戏启动中止（" + string.Join(" / ", names) + "）",
+                        "游戏日志显示有 Mod 加载失败，通常是版本不兼容或缺前置。",
+                        "在「加载诊断」查看失败 Mod 的具体异常，逐个更新或禁用。",
+                        "必要时回滚到与这批 Mod 兼容的游戏版本再试。");
+                }
             }
+            catch { /* 读不到日志就走兜底 */ }
         }
-        catch { /* 读不到日志就走兜底 */ }
 
         // ---------- 18) 退出码映射（日志没留下可解析的错误时，用 NTSTATUS 兜底） ----------
         if (ctx.ExitCode is int code)
         {
             uint u = AsUInt(code);
             if (u == 0xC0000005)
-                return Make(
-                    "进程以 0xC0000005（访问冲突）退出，但日志里没留下可解析的错误",
+            {
+                bool freshLog = HasFreshGameLog(ctx);
+                var tips = new List<string>
+                {
                     "先看是不是联机补丁 / 代理 DLL 导致的（游戏目录里的 winmm.dll、version.dll 等），把它们移走再试。",
                     "设置 → 内存：把内存上限改成「自动 / 关闭」。",
-                    "用「原版运行」对比；仍崩就重新导入本体包并更新显卡驱动。");
+                    "用「原版运行」对比；仍崩就重新导入本体包并更新显卡驱动。"
+                };
+                if (!freshLog)
+                {
+                    // 本次运行没写出日志（Godot 缓冲写入，启动几秒内崩掉就会丢日志）：按启动阶段崩溃排查
+                    tips.Insert(0, "本次启动后游戏没来得及写日志就退出了（多半在启动阶段就崩）：先禁用最近启用 / 更新的 Mod（取消勾选即可），再逐个启用定位。");
+                }
+                return Make(
+                    !freshLog
+                        ? "进程以 0xC0000005（访问冲突）退出，而且本次启动没写出新日志（启动阶段就崩了）"
+                        : "进程以 0xC0000005（访问冲突）退出，但日志里没留下可解析的错误",
+                    tips.ToArray());
+            }
             if (u == 0xC0000409)
                 return Make(
                     "进程以 0xC0000409（栈缓冲溢出 / 快速失败）退出",

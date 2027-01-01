@@ -1827,6 +1827,83 @@ Console.WriteLine("\n[1.9.33 · 自定义颜色推导]");
     Check("自定义颜色：越界 RGB 自动夹到 0-255", clamped.R == 255 && clamped.G == 0 && clamped.B == 128);
 }
 
+Console.WriteLine("\n[1.9.36 · 崩溃分析：每日挑战成绩上传失败 + 忽略上一局旧日志]");
+{
+    GameCrashAnalysis? CrashWithLog(string name, string text, DateTime? startedUtc, DateTime logWriteUtc, int? exitCode)
+    {
+        var dir = Path.Combine(samples, "crash_" + name);
+        if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        Directory.CreateDirectory(dir);
+        var log = Path.Combine(dir, "godot.log");
+        File.WriteAllText(log, text, Encoding.UTF8);
+        File.SetLastWriteTimeUtc(log, logWriteUtc);
+        return GameCrashAnalyzer.Analyze(new GameCrashContext
+        {
+            Crashed = true, ExitCode = exitCode, Modded = true,
+            GodotLogPath = log, StartedUtc = startedUtc,
+            PrerequisiteMods = new List<string> { "RitsuLib" }
+        });
+    }
+
+    const string scoreLog =
+        "ERROR: Invalid Task ID\n"
+        + "   at: wait_for_task_completion (core/object/worker_thread_pool.cpp:418)\n"
+        + "[ERROR] System.IO.IOException: Steam score upload failed!\n"
+        + "   at MegaCrit.Sts2.Core.Platform.Steam.SteamLeaderboardStrategy.UploadLocalScore(ILeaderboardHandle handleInterface, Int32 score, IReadOnlyList`1 userIds)\n"
+        + "   at MegaCrit.Sts2.Core.Daily.DailyRunUtility.UploadScore(DateTimeOffset time, Int32 score, List`1 players)\n"
+        + "   at MegaCrit.Sts2.Core.Helpers.TaskHelper.LogTaskExceptions(Task task)\n"
+        + "   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)\n";
+
+    var now = DateTime.UtcNow;
+    var fresh = CrashWithLog("score_fresh", scoreLog, now, now.AddSeconds(3), unchecked((int)0xC0000005));
+    Check("每日挑战成绩上传失败 → 归类为 Steam 排行榜成绩上传失败",
+          fresh != null && fresh.Cause.Contains("成绩上传") && fresh.Cause.Contains("Steam score upload failed"),
+          fresh?.Cause ?? "");
+    Check("成绩上传失败不再落进 0xC0000005 兜底",
+          fresh != null && !fresh.Cause.Contains("但日志里没留下"), fresh?.Cause ?? "");
+    Check("成绩上传失败建议点名联机补丁 / steam_api64",
+          fresh != null && fresh.Suggestions.Any(s => s.Contains("联机补丁") && s.Contains("steam_api64")),
+          string.Join(" | ", fresh?.Suggestions ?? new List<string>()));
+    Check("成绩上传失败不误报前置库与 Mod",
+          fresh != null && fresh.SuspectMods.Count == 0 && fresh.CulpritMods.Count == 0,
+          string.Join(",", fresh?.SuspectMods ?? new List<string>()) + " / " + string.Join(",", fresh?.CulpritMods ?? new List<string>()));
+
+    // 上一局的旧日志：本次启动（now）之后 godot.log 没被写过 → 旧日志里的报错必须忽略
+    var stale = CrashWithLog("score_stale", scoreLog, now, now.AddMinutes(-10), unchecked((int)0xC0000005));
+    Check("旧日志（本次启动没写过）里的报错不作为证据", stale != null && stale.Evidence.Count == 0,
+          string.Join(" | ", stale?.Evidence ?? new List<string>()));
+    Check("旧日志场景按 0xC0000005 启动阶段崩溃归类",
+          stale != null && stale.Cause.Contains("0xC0000005") && stale.Cause.Contains("没写出新日志"),
+          stale?.Cause ?? "");
+    Check("旧日志场景建议先禁用最近启用 / 更新的 Mod",
+          stale != null && stale.Suggestions.Any(s => s.Contains("最近启用") || s.Contains("启动阶段")),
+          string.Join(" | ", stale?.Suggestions ?? new List<string>()));
+    Check("旧日志里的成绩上传失败不会污染本次结论",
+          stale != null && !stale.Cause.Contains("成绩上传") && stale.CulpritMods.Count == 0,
+          stale?.Cause ?? "");
+
+    // 同一份新日志里既有成绩上传失败又有真正的致命栈：致命栈优先
+    var fatal = CrashWithLog("score_fatal", scoreLog + "Fatal error. 0xC0000005\n   at MegaCrit.Sts2.Core.Nodes.NGame.InitializePlatform()\n",
+        now, now.AddSeconds(3), unchecked((int)0xC0000005));
+    Check("同时有致命栈时归到 .NET 运行时崩溃而不是成绩上传失败",
+          fatal != null && fatal.Cause.Contains(".NET 运行时"), fatal?.Cause ?? "");
+
+    // HasFreshGameLog 直接校验
+    var freshDir = Path.Combine(samples, "crash_fresh_check");
+    if (Directory.Exists(freshDir)) Directory.Delete(freshDir, true);
+    Directory.CreateDirectory(freshDir);
+    var freshLog = Path.Combine(freshDir, "godot.log");
+    File.WriteAllText(freshLog, "x", Encoding.UTF8);
+    File.SetLastWriteTimeUtc(freshLog, now.AddSeconds(2));
+    Check("HasFreshGameLog：启动后写过 → 新鲜",
+          GameCrashAnalyzer.HasFreshGameLog(new GameCrashContext { GodotLogPath = freshLog, StartedUtc = now }));
+    File.SetLastWriteTimeUtc(freshLog, now.AddMinutes(-5));
+    Check("HasFreshGameLog：启动后没写过 → 旧日志",
+          !GameCrashAnalyzer.HasFreshGameLog(new GameCrashContext { GodotLogPath = freshLog, StartedUtc = now }));
+    Check("HasFreshGameLog：未提供启动时间时不过滤（兼容旧调用）",
+          GameCrashAnalyzer.HasFreshGameLog(new GameCrashContext { GodotLogPath = freshLog }));
+}
+
 Console.WriteLine($"\n结果：{pass} 通过 / {fail} 失败");
 return fail == 0 ? 0 : 1;
 

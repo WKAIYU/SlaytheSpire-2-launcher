@@ -3444,6 +3444,8 @@ public partial class MainWindow : Window
                 raw.AppendLine("可疑前置库：" + string.Join("、", analysis.SuspectMods.Select(s => s + "（前置）")));
             if (analysis.CulpritMods.Count > 0)
                 raw.AppendLine("日志点名 Mod：" + string.Join("、", analysis.CulpritMods));
+            if (crash.StartedUtc != null && !GameCrashAnalyzer.HasFreshGameLog(crash))
+                raw.AppendLine("日志：本次启动没有写出新的游戏日志（godot.log 仍是上一局的内容，旧日志里的报错已忽略）");
             foreach (var e in analysis.Evidence)
                 raw.AppendLine(e);
 
