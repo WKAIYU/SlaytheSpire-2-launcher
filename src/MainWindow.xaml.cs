@@ -138,8 +138,23 @@ public partial class MainWindow : Window
         if (sender is Button b) SetActivePage(b.Uid);
     }
 
+    private string _activePageKey = "start";
+
+    private static int PageOrder(string key) => key switch
+    {
+        "start" => 0,
+        "mods" => 1,
+        "download" => 2,
+        "game" => 3,
+        "settings" => 4,
+        _ => 0
+    };
+
     private void SetActivePage(string key)
     {
+        bool changed = key != _activePageKey;
+        int direction = PageOrder(key) >= PageOrder(_activePageKey) ? 1 : -1;
+
         PageStart.Visibility = key == "start" ? Visibility.Visible : Visibility.Collapsed;
         PageMods.Visibility = key == "mods" ? Visibility.Visible : Visibility.Collapsed;
         PageDownload.Visibility = key == "download" ? Visibility.Visible : Visibility.Collapsed;
@@ -166,6 +181,38 @@ public partial class MainWindow : Window
             _ = RefreshLineHealthAsync();   // 5 分钟内检测过就复用，不会每次进页面都发请求
             if (_downloadCards.Count == 0) _ = LoadDownloadsAsync();
         }
+
+        // 页面切换动画：淡入 + 按导航顺序从右/左侧轻滑进来
+        if (!_loading && changed)
+        {
+            FrameworkElement? page = key switch
+            {
+                "mods" => PageMods,
+                "download" => PageDownload,
+                "game" => PageGame,
+                "settings" => PageSettings,
+                _ => PageStart
+            };
+            if (page != null) AnimatePageIn(page, direction);
+        }
+        _activePageKey = key;
+    }
+
+    /// <summary>切换页面时的入场动画：淡入 + 轻微横向滑入（方向按导航栏左右顺序）。</summary>
+    private static void AnimatePageIn(FrameworkElement page, int direction)
+    {
+        if (page == null) return;
+        var tt = page.RenderTransform as TranslateTransform;
+        if (tt == null || tt.IsFrozen)
+        {
+            tt = new TranslateTransform();
+            page.RenderTransform = tt;
+        }
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        page.BeginAnimation(UIElement.OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+        tt.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(26 * direction, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
     }
 
     private void SideTab_Click(object sender, RoutedEventArgs e)
@@ -461,6 +508,30 @@ public partial class MainWindow : Window
         HintBar.Text = "已清除自定义背景。";
     }
 
+    /// <summary>屏幕取色：全屏覆盖层点击任意位置取像素颜色，写入自定义 RGB 主题色。</summary>
+    private void BtnPickScreenColor_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new ScreenColorPicker { Owner = this };
+        if (picker.ShowDialog() == true && picker.PickedColor is Color c)
+        {
+            _syncingCustomColor = true;
+            CustomRSlider.Value = c.R;
+            CustomGSlider.Value = c.G;
+            CustomBSlider.Value = c.B;
+            _syncingCustomColor = false;
+
+            _cfg.CustomAccentR = c.R;
+            _cfg.CustomAccentG = c.G;
+            _cfg.CustomAccentB = c.B;
+            _cfg.ThemeAccent = ThemePalette.CustomKey;
+            ThemePalette.SetCustom(c.R, c.G, c.B);
+            UpdateCustomColorLabels();
+            UpdateThemeSwatchActive();
+            ConfigService.Save(_cfg);
+            HintBar.Text = $"已从屏幕取色：#{c.R:X2}{c.G:X2}{c.B:X2}";
+        }
+    }
+
     // ===== 右下角 Toast 通知 =====
 
     private enum ToastKind { Info, Success, Warning, Error }
@@ -504,12 +575,12 @@ public partial class MainWindow : Window
     }
 
     /// <summary>显示一条右下角 Toast：深色粗竖线 + 图标 + 匹配色浅底，带弹出与离场动画。</summary>
-    private void ShowToast(string message, ToastKind? kind = null)
+    private void ShowToast(string message, ToastKind? kind = null, bool animate = true)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
         if (!Dispatcher.CheckAccess())
         {
-            Dispatcher.BeginInvoke(new Action(() => ShowToast(message, kind)));
+            Dispatcher.BeginInvoke(new Action(() => ShowToast(message, kind, animate)));
             return;
         }
 
@@ -542,16 +613,24 @@ public partial class MainWindow : Window
         ToastText.Text = message;
 
         // 取消可能还在进行的离场动画，重新弹入
-        int seq = ++_notifySeq;
+        ++_notifySeq;
         ToastHost.Visibility = Visibility.Visible;
         ToastHost.BeginAnimation(UIElement.OpacityProperty, null);
         ToastShift.BeginAnimation(TranslateTransform.XProperty, null);
-
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        ToastHost.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
-        ToastShift.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(48, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+        if (animate)
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            ToastHost.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+            ToastShift.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(48, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+        }
+        else
+        {
+            // 仅更新已有 Toast 的文案（如下载进度）：不重播入场动画，只重置离场计时
+            ToastHost.Opacity = 1;
+            ToastShift.X = 0;
+        }
 
         if (_notifyTimer == null)
         {
@@ -703,16 +782,8 @@ public partial class MainWindow : Window
 
             if (_renameNote != null) HintBar.Text = _renameNote;
 
-            // 首次运行引导：只弹一次，写入配置后不再打扰
-            if (!_cfg.WelcomeShown)
-            {
-                _cfg.WelcomeShown = true;
-                ConfigService.Save(_cfg);
-                var welcome = new WelcomeDialog { Owner = this };
-                welcome.ShowDialog();
-                if (welcome.CreateShortcutRequested)
-                    BtnCreateShortcut_Click(this, new RoutedEventArgs());
-            }
+            // 启动时检查更新（非阻断）：发现新版本弹窗提示，可勾选「不再显示」
+            _ = CheckUpdateOnStartupAsync();
         }), DispatcherPriority.Background);
     }
 
@@ -3924,6 +3995,82 @@ public partial class MainWindow : Window
     // ===== 关于页 =====
 
     private bool _checkingLauncherUpdate;
+    private bool _startupUpdateChecked;
+
+    /// <summary>启动时后台检查更新：不是最新版本弹窗提示，可勾选「不再显示此提示」。</summary>
+    private async Task CheckUpdateOnStartupAsync()
+    {
+        if (_startupUpdateChecked) return;
+        _startupUpdateChecked = true;
+        if (_cfg.SkipStartupUpdatePrompt) return;
+        try
+        {
+            var v = Assembly.GetExecutingAssembly().GetName().Version;
+            var cur = v is null ? "" : $"{v.Major}.{v.Minor}.{v.Build}";
+            var r = await LauncherUpdateService.CheckAsync(cur);
+            if (!r.Ok || !r.HasUpdate) return;
+            if (!IsLoaded) return;
+
+            bool dontAsk;
+            var go = ConfirmDialog.ShowWithDontAsk(this, "发现新版本",
+                $"发现新版本 v{r.LatestVersion}（当前 v{r.CurrentVersion}）。\n\n" +
+                "是否立即从 GitHub 下载最新版安装包并启动安装向导？\n\n" +
+                "下载完成后会自动启动安装向导并退出当前启动器，Mod、游戏本体与配置不受影响。",
+                "立即更新", "稍后", "不再显示此提示", out dontAsk);
+            if (dontAsk)
+            {
+                _cfg.SkipStartupUpdatePrompt = true;
+                ConfigService.Save(_cfg);
+            }
+            if (!go) return;
+
+            int lastPct = -1;
+            var (ok, msg) = await DownloadAndLaunchInstallerAsync(r, p =>
+            {
+                int pct = (int)Math.Round(p * 100);
+                if (pct == lastPct) return;
+                lastPct = pct;
+                ShowToast($"正在下载更新包 {pct}%…", ToastKind.Info, animate: pct == 0);
+            });
+            if (!ok) ConfirmDialog.ShowInfo(this, "更新失败", msg, success: false);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("启动时检查更新失败: " + ex.Message);
+        }
+    }
+
+    /// <summary>下载更新安装包并启动安装向导；成功后退出当前启动器。</summary>
+    private async Task<(bool Ok, string Message)> DownloadAndLaunchInstallerAsync(
+        LauncherUpdateResult r, Action<double>? onProgress)
+    {
+        if (string.IsNullOrWhiteSpace(r.InstallerUrl))
+            return (false, "GitHub Release 里没有找到可自动下载的安装包（Setup.exe）。\n\n请到 Release 页面手动下载。");
+
+        var dl = await LauncherUpdateService.DownloadInstallerAsync(
+            r, new Progress<double>(p => onProgress?.Invoke(p)));
+        if (!dl.Ok) return (false, dl.Message);
+
+        try
+        {
+            var dir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            Process.Start(new ProcessStartInfo(dl.FilePath)
+            {
+                WorkingDirectory = Path.GetDirectoryName(dl.FilePath) ?? "",
+                UseShellExecute = true,
+                Arguments = $"--dir \"{dir}\""
+            });
+        }
+        catch (Exception ex)
+        {
+            return (false, $"更新包已下载到：\n{dl.FilePath}\n\n但启动安装向导失败：{ex.Message}");
+        }
+
+        // 退出当前启动器释放 Sts2Launcher.exe 占用，安装向导才能覆盖旧版程序文件
+        await Task.Delay(350);
+        Application.Current.Shutdown();
+        return (true, "更新包已下载，正在启动安装向导…");
+    }
 
     /// <summary>关于页里的链接按钮（作者主页 / 开源项目 / 站点），地址放在按钮的 Tag 上。</summary>
     private void BtnOpenAboutLink_Click(object sender, RoutedEventArgs e)
@@ -3977,57 +4124,18 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(r.InstallerUrl))
-            {
-                AboutUpdateStatus.Foreground = (Brush)FindResource("Warn");
-                AboutUpdateStatus.Text = "该版本没有提供可自动下载的安装包，请点「前往下载」手动下载。";
-                ConfirmDialog.ShowInfo(this, "发现新版本",
-                    "GitHub Release 里没有找到可自动下载的安装包（Setup.exe）。\n\n请点「前往下载」到 Release 页面手动下载。", success: false);
-                return;
-            }
-
             AboutUpdateStatus.Foreground = (Brush)FindResource("SubText");
             AboutUpdateStatus.Text = "正在下载更新包 0%…";
             BtnOpenRelease.IsEnabled = false;
-            var progress = new Progress<double>(p =>
-            {
-                AboutUpdateStatus.Text = $"正在下载更新包 {Math.Round(p * 100)}%…";
-            });
-            var dl = await LauncherUpdateService.DownloadInstallerAsync(r, progress);
-            if (!dl.Ok)
+            var (ok, msg) = await DownloadAndLaunchInstallerAsync(r, p =>
+                AboutUpdateStatus.Text = $"正在下载更新包 {Math.Round(p * 100)}%…");
+            if (!ok)
             {
                 AboutUpdateStatus.Foreground = (Brush)FindResource("Warn");
-                AboutUpdateStatus.Text = dl.Message;
-                HintBar.Text = dl.Message;
-                ConfirmDialog.ShowInfo(this, "更新失败", dl.Message, success: false);
-                return;
+                AboutUpdateStatus.Text = msg;
+                HintBar.Text = msg;
+                ConfirmDialog.ShowInfo(this, "更新失败", msg, success: false);
             }
-
-            AboutUpdateStatus.Foreground = ThemePalette.AccentBrush;
-            AboutUpdateStatus.Text = "更新包已下载，正在启动安装向导…";
-            HintBar.Text = "更新包已下载，正在启动安装向导…";
-            try
-            {
-                var dir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-                Process.Start(new ProcessStartInfo(dl.FilePath)
-                {
-                    WorkingDirectory = Path.GetDirectoryName(dl.FilePath) ?? "",
-                    UseShellExecute = true,
-                    Arguments = $"--dir \"{dir}\""
-                });
-            }
-            catch (Exception ex)
-            {
-                AboutUpdateStatus.Foreground = (Brush)FindResource("Warn");
-                AboutUpdateStatus.Text = "启动安装向导失败：" + ex.Message;
-                ConfirmDialog.ShowInfo(this, "更新失败",
-                    $"更新包已下载到：\n{dl.FilePath}\n\n但启动安装向导失败：{ex.Message}", success: false);
-                return;
-            }
-
-            // 退出当前启动器释放 Sts2Launcher.exe 占用，安装向导才能覆盖旧版程序文件
-            await Task.Delay(350);
-            Application.Current.Shutdown();
         }
         finally
         {

@@ -98,8 +98,11 @@ public sealed class LauncherConfig
 {
     public int SchemaVersion { get; set; } = 1;
 
-    /// <summary>是否已显示过首次使用引导。旧配置缺此字段时反序列化为 false，会自动弹一次。</summary>
+    /// <summary>是否已显示过首次使用引导（旧配置兼容字段；欢迎弹窗已移除）。</summary>
     public bool WelcomeShown { get; set; }
+
+    /// <summary>启动时检查更新发现新版本后，用户勾选「不再显示」后不再自动弹出更新提示（手动检查更新仍可用）。</summary>
+    public bool SkipStartupUpdatePrompt { get; set; }
 
     public string RenderingDriver { get; set; } = "default";
     public string LastMode { get; set; } = "modded";

@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Sts2Launcher</AssemblyName>
     <RootNamespace>Sts2Launcher</RootNamespace>
-    <Version>1.9.34</Version>
+    <Version>1.9.35</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>

@@ -12,6 +12,9 @@ public partial class ConfirmDialog : Window
 {
     public bool Result { get; private set; }
 
+    /// <summary>弹窗里的「不再显示」勾选框状态。</summary>
+    public bool DontAskAgain => ChkDontAsk.IsChecked == true;
+
     public ConfirmDialog()
     {
         InitializeComponent();
@@ -29,6 +32,33 @@ public partial class ConfirmDialog : Window
         d.MessageText.Text = message;
         d.BtnOk.Content = okText;
         var shown = d.ShowDialog();
+        return shown == true && d.Result;
+    }
+
+    /// <summary>
+    /// 带「不再显示」勾选框的确认弹窗（启动时检查更新提示用）。
+    /// 返回 true=点了确认按钮；dontAsk 返回勾选框状态（无论点确认还是取消）。
+    /// </summary>
+    public static bool ShowWithDontAsk(Window? owner, string title, string message,
+        string okText, string cancelText, string dontAskText, out bool dontAsk)
+    {
+        var d = new ConfirmDialog { Owner = owner };
+        d.Title = title;
+        d.TitleText.Text = title;
+        d.MessageText.Text = message;
+        d.MessageText.MaxWidth = 360;
+        d.Width = 440;
+        d.BtnOk.Content = okText;
+        d.BtnOk.Style = (Style)d.FindResource("PrimaryButton");
+        d.BtnOk.Width = 96;
+        d.BtnCancel.Content = cancelText;
+        d.ChkDontAsk.Content = dontAskText;
+        d.ChkDontAsk.Visibility = Visibility.Visible;
+        d.IconPath.Data = (Geometry)d.FindResource("IpDownload");
+        d.IconPath.Stroke = ThemePalette.AccentBrush;
+
+        var shown = d.ShowDialog();
+        dontAsk = d.DontAskAgain;
         return shown == true && d.Result;
     }
 

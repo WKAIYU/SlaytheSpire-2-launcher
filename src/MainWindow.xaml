@@ -1615,6 +1615,11 @@
                                                        Foreground="{StaticResource Text}" HorizontalAlignment="Right"
                                                        VerticalAlignment="Center" />
                                         </Grid>
+                                        <Button x:Name="BtnPickScreenColor" Content="屏幕取色"
+                                                Style="{StaticResource GhostButton}" Height="28"
+                                                HorizontalAlignment="Left" Margin="-10,8,0,0"
+                                                Click="BtnPickScreenColor_Click"
+                                                ToolTip="在屏幕任意位置点击取色（Esc 或右键取消）" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
