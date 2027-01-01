@@ -13,6 +13,12 @@
                  这里只保留各主题共用的浅色文字（不随主题变化）。 -->
             <SolidColorBrush x:Key="AccentOnText" Color="#E3EFFB" po:Freeze="False" />
 
+            <!-- 全局去掉键盘焦点虚线框：点击按钮后再按 Tab / 切换页面时不再出现黑色虚线框。
+                 各控件样式里也单独设了 FocusVisualStyle={x:Null}，这里兜底覆盖默认焦点样式。 -->
+            <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" TargetType="{x:Type Control}">
+                <Setter Property="Template" Value="{x:Null}" />
+            </Style>
+
             <!-- 启动器 logo 底：深灰黑竖向渐变，与 exe 图标同一套配色（不随主题变化）。
                  标题栏与各弹窗共用，改这一处即可全局生效。 -->
             <LinearGradientBrush x:Key="AppLogoBrush" StartPoint="0,0" EndPoint="0,1">

@@ -1736,6 +1736,20 @@ Console.WriteLine("\n[1.9.29 · 联机消息异常崩溃归类（not a valid mes
           plain != null && plain.Cause.Contains("0xC0000005"), plain?.Cause ?? "");
 }
 
+Console.WriteLine("\n[1.9.30 · 启动器自身更新检查]");
+{
+    Check("版本号规整：去掉 v 前缀", LauncherUpdateService.NormalizeVersion("v1.9.30") == "1.9.30");
+    Check("版本号规整：去掉预发布后缀", LauncherUpdateService.NormalizeVersion("1.9.30-beta+1") == "1.9.30");
+    Check("版本比较：1.10.0 > 1.9.30", LauncherUpdateService.CompareVersions("1.10.0", "1.9.30") > 0);
+    Check("版本比较：v1.9.30 == 1.9.30", LauncherUpdateService.CompareVersions("v1.9.30", "1.9.30") == 0);
+    Check("版本比较：1.9.29 < 1.9.30", LauncherUpdateService.CompareVersions("1.9.29", "1.9.30") < 0);
+    Check("版本比较：补零后 1.9 == 1.9.0", LauncherUpdateService.CompareVersions("1.9", "1.9.0") == 0);
+    Check("Releases 地址指向作者仓库",
+          LauncherUpdateService.ReleasesUrl == "https://github.com/WKAIYU/SlaytheSpire-2-launcher/releases");
+    Check("最新 Release 接口地址正确",
+          LauncherUpdateService.LatestApiUrl == "https://api.github.com/repos/WKAIYU/SlaytheSpire-2-launcher/releases/latest");
+}
+
 Console.WriteLine($"\n结果：{pass} 通过 / {fail} 失败");
 return fail == 0 ? 0 : 1;
 

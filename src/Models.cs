@@ -157,12 +157,6 @@ public sealed class LauncherConfig
     public bool DownloadEnableByDefault { get; set; } = false;
 
     /// <summary>
-    /// Nexus 网页点下载生成的 nxm:// 限时下载链接（含 key/expires/user_id）。
-    /// 免费用户下载需网站签发的凭证，API Key 本身无权下载。留空则 Nexus 线路走浏览器兜底。
-    /// </summary>
-    public string NexusDownloadLink { get; set; } = "";
-
-    /// <summary>
     /// 下载详情页头图显示方式："normal"=顶部横幅完整显示（默认）；"background"=铺满整页做背景。
     /// </summary>
     public string DetailHeroMode { get; set; } = "normal";

@@ -20,6 +20,7 @@
     <!-- ===== 全局文字：Display 排版 + ClearType，解决小字发糊 ===== -->
     <Style TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
         <Setter Property="TextOptions.TextRenderingMode" Value="ClearType" />
     </Style>
@@ -79,6 +80,7 @@
     <!-- ===== 小文字按钮（无 Opacity，hover 换底色） ===== -->
     <Style x:Key="GhostButton" TargetType="Button">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{x:Static local:ThemePalette.AccentBrush}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -178,6 +180,7 @@
     <!-- ===== 危险操作主按钮（红，用于删除等不可逆操作） ===== -->
     <Style x:Key="DangerButton" TargetType="Button">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="Cursor" Value="Hand" />
@@ -208,6 +211,7 @@
     <!-- ===== 主色实心按钮（搜索 / 去原站等正向操作，跟随主题色） ===== -->
     <Style x:Key="PrimaryButton" TargetType="Button">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="Cursor" Value="Hand" />
@@ -240,6 +244,7 @@
     <!-- ===== 线路切换标签按钮：选中态主题色实心，未选中浅色描边 ===== -->
     <Style x:Key="SourceTabButton" TargetType="Button">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Height" Value="30" />
@@ -273,6 +278,7 @@
     <!-- ===== 大号启动卡片按钮 ===== -->
     <Style x:Key="LaunchPrimary" TargetType="Button">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Height" Value="76" />
@@ -301,6 +307,7 @@
 
     <Style x:Key="LaunchSecondary" TargetType="Button">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Foreground" Value="{x:Static local:ThemePalette.AccentBrush}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Height" Value="76" />
@@ -429,6 +436,7 @@
     <Style TargetType="ComboBox">
         <Setter Property="Template" Value="{StaticResource ComboTemplate}" />
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Height" Value="32" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />
@@ -437,6 +445,7 @@
 
     <Style TargetType="ComboBoxItem">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -484,6 +493,7 @@
 
     <Style TargetType="MenuItem">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -553,6 +563,7 @@
     <!-- ===== 提示气泡 ===== -->
     <Style TargetType="ToolTip">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="11.5" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="Template">
@@ -575,6 +586,7 @@
         <Setter Property="Height" Value="46" />
         <Setter Property="MinWidth" Value="96" />
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Foreground" Value="{StaticResource SubText}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -609,6 +621,7 @@
     <Style x:Key="SideTab" TargetType="Button">
         <Setter Property="Height" Value="40" />
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -672,6 +685,7 @@
     <!-- ===== 设置页输入框 / 只读多行查看框 ===== -->
     <Style x:Key="PlainTextBox" TargetType="TextBox">
         <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="Background" Value="White" />

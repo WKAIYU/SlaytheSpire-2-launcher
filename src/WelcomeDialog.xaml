@@ -13,6 +13,7 @@
     <Window.Resources>
         <Style x:Key="WelcomePrimary" TargetType="Button">
             <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="White" />
             <Setter Property="Cursor" Value="Hand" />

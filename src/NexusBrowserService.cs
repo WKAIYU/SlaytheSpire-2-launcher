@@ -304,7 +304,7 @@ public static class NexusBrowserService
             catch (TimeoutException)
             {
                 Log.Write("WebView2 fetch 超时: 25秒未收到 nxresult");
-                return (false, "", "后台浏览器获取凭证超时，请重试或改用「粘贴 nxm 链接」方式。");
+                return (false, "", "后台浏览器获取凭证超时，请重试。");
             }
             Log.Write("WebView2 fetch parsed=" + json[..Math.Min(300, json.Length)]);
             using var doc = System.Text.Json.JsonDocument.Parse(json);

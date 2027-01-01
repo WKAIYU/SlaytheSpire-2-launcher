@@ -64,7 +64,7 @@ public partial class MainWindow : Window
         // 关于页版本号改为运行时读程序集版本：以后只改 csproj 里的 <Version>，
         // 关于页就会自动跟着变，不会再出现写死旧版本号、发版忘改的情况。
         var v = Assembly.GetExecutingAssembly().GetName().Version;
-        AboutLauncherVersion.Text = (v is null ? "—" : $"{v.Major}.{v.Minor}.{v.Build}") + " · WPF / .NET 10";
+        AboutLauncherVersion.Text = "版本 " + (v is null ? "—" : $"{v.Major}.{v.Minor}.{v.Build}");
 
         // 下载页：绑定卡片列表与默认线路
         DownloadGrid.ItemsSource = _downloadCards;
@@ -346,7 +346,6 @@ public partial class MainWindow : Window
         ChkNoModsArg.IsChecked = _cfg.NomodsArgVerified;
         ChkWarnMissingPrereq.IsChecked = _cfg.WarnMissingPrereq;
         if (!string.IsNullOrEmpty(_cfg.NexusApiKey)) NexusKeyBox.Password = _cfg.NexusApiKey;
-        if (!string.IsNullOrEmpty(_cfg.NexusDownloadLink)) NexusLinkBox.Text = _cfg.NexusDownloadLink;
         UpdateNexusLoginStatus();
         ChkDownloadEnableByDefault.IsChecked = _cfg.DownloadEnableByDefault;
         foreach (var obj in DetailHeroModeCombo.Items)
@@ -488,7 +487,6 @@ public partial class MainWindow : Window
         InfoMods.Text = $"共 {mods.Count} 个，已启用 {enabled} 个" +
                         (missing > 0 ? $"，{missing} 个缺少清单" : "");
         RefreshStartStatusTiles(mods, problems, missing);
-        AboutGameVersion.Text = GameInfo.Version;
         if (PageGame.Visibility == Visibility.Visible) RefreshGamePage();
         RefreshModDiagnostics();
         RefreshOnlinePatchStatus();
@@ -890,13 +888,6 @@ public partial class MainWindow : Window
         finally { BtnNexusLogin.IsEnabled = true; }
     }
 
-    private void NexusLinkBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (_loading) return;
-        _cfg.NexusDownloadLink = NexusLinkBox.Text.Trim();
-        ConfigService.Save(_cfg);
-    }
-
     private void ChkDownloadEnableByDefault_Click(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -988,7 +979,7 @@ public partial class MainWindow : Window
         ModCardItem card, string contentVersion, IProgress<string> progress)
     {
         var dl = await ModDownloadService.DownloadAsync(
-            card, _cfg.NexusApiKey, progress, default, _cfg.NexusDownloadLink);
+            card, _cfg.NexusApiKey, progress);
         if (dl.NeedBrowser)
             return dl.Message + "。这条线路不能在启动器里直接下载，需要到原站手动下载。";
         if (!dl.Ok || string.IsNullOrWhiteSpace(dl.FilePath))
@@ -1901,7 +1892,7 @@ public partial class MainWindow : Window
         try
         {
             var result = await ModDownloadService.DownloadAsync(
-                card, _cfg.NexusApiKey, progress, default, _cfg.NexusDownloadLink);
+                card, _cfg.NexusApiKey, progress);
             if (result.NeedBrowser)
             {
                 // 站点后端挂了不是用户的错，用警示色而不是灰色，避免看着像「正常提示」
@@ -2794,8 +2785,22 @@ public partial class MainWindow : Window
         foreach (var i in deduped) _backups.Add(i);
 
         BackupEmptyHint.Visibility = Visibility.Collapsed;
-        BtnSwitchVersion.IsEnabled = false;
-        BtnDeleteBackup.IsEnabled = false;
+        UpdateBackupSelectionButtons();
+    }
+
+    /// <summary>点击备份列表任意一行：选中该行，并启用/禁用右侧按钮。</summary>
+    private void BackupRow_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not BackupItem item) return;
+        foreach (var b in _backups) b.IsSelected = ReferenceEquals(b, item);
+        UpdateBackupSelectionButtons();
+    }
+
+    private void UpdateBackupSelectionButtons()
+    {
+        var sel = _backups.FirstOrDefault(b => b.IsSelected);
+        BtnSwitchVersion.IsEnabled = sel != null && !sel.IsCurrent;
+        BtnDeleteBackup.IsEnabled = sel != null && !sel.IsCurrent && !string.IsNullOrEmpty(sel.DirPath);
     }
 
     /// <summary>读备份目录内 release_info.json 的 version；读不到返回 null。</summary>
@@ -2816,21 +2821,11 @@ public partial class MainWindow : Window
         return null;
     }
 
-    /// <summary>备份列表里某个单选被勾选：启用「切换到选中版本」/「删除选中版本」按钮。</summary>
-    private void BackupRadio_Checked(object sender, RoutedEventArgs e)
-    {
-        if (sender is RadioButton rb && rb.DataContext is BackupItem item)
-        {
-            BtnSwitchVersion.IsEnabled = !item.IsCurrent;
-            BtnDeleteBackup.IsEnabled = !item.IsCurrent && !string.IsNullOrEmpty(item.DirPath);
-        }
-    }
-
     /// <summary>切换到选中的历史备份版本。</summary>
     private void BtnSwitchVersion_Click(object sender, RoutedEventArgs e)
     {
         var sel = _backups.FirstOrDefault(b => b.IsSelected);
-        if (sel == null) { GameHint.Text = "请先勾选一个要切换到的历史版本。"; return; }
+        if (sel == null) { GameHint.Text = "请先点击选中一个要切换到的历史版本。"; return; }
         if (sel.IsCurrent) { GameHint.Text = "该版本就是当前安装的版本，无需切换。"; return; }
         ConfirmRollback(sel.DirPath);
     }
@@ -2840,7 +2835,7 @@ public partial class MainWindow : Window
     {
         if (_busy) return;
         var sel = _backups.FirstOrDefault(b => b.IsSelected);
-        if (sel == null) { GameHint.Text = "请先勾选一个要删除的历史版本。"; return; }
+        if (sel == null) { GameHint.Text = "请先点击选中一个要删除的历史版本。"; return; }
         if (sel.IsCurrent)
         {
             GameHint.Text = "当前安装的版本不能当历史备份删除；要删当前本体请用右上角「删除本体」。";
@@ -3290,6 +3285,32 @@ public partial class MainWindow : Window
 
     private void BtnRefreshLog_Click(object sender, RoutedEventArgs e) => RefreshLogView();
 
+    private void BtnCopyLog_Click(object sender, RoutedEventArgs e)
+    {
+        var text = LogViewBox.Text ?? "";
+        if (text.Length == 0)
+        {
+            HintBar.Text = "当前没有可复制的日志内容。";
+            return;
+        }
+        try
+        {
+            // 剪贴板偶尔被其它程序占用，重试几次再报错
+            for (int i = 0; ; i++)
+            {
+                try { Clipboard.SetText(text); break; }
+                catch (Exception) when (i < 2) { System.Threading.Thread.Sleep(50); }
+            }
+            int lines = text.Split('\n').Length;
+            HintBar.Text = $"已复制 {lines} 行日志内容到剪贴板。";
+        }
+        catch (Exception ex)
+        {
+            Log.Write("复制日志失败: " + ex.Message);
+            HintBar.Text = "复制失败：" + ex.Message;
+        }
+    }
+
     private void BtnOpenLogExternal_Click(object sender, RoutedEventArgs e)
     {
         var key = LogSourceKey;
@@ -3334,5 +3355,66 @@ public partial class MainWindow : Window
         CatalogViewBox.Text = LocalModCatalog.Render(diffs, source);
         int changed = diffs.Count(d => d.Kind == CatalogDiffKind.VersionChanged);
         HintBar.Text = $"本地比对完成：{diffs.Count} 项，其中版本不同 {changed} 项（只读，未改动任何文件）。";
+    }
+
+    // ===== 关于页 =====
+
+    private bool _checkingLauncherUpdate;
+
+    /// <summary>关于页里的链接按钮（作者主页 / 开源项目 / 站点），地址放在按钮的 Tag 上。</summary>
+    private void BtnOpenAboutLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is string url && !string.IsNullOrWhiteSpace(url))
+            OpenUrl(url);
+    }
+
+    private void BtnOpenRelease_Click(object sender, RoutedEventArgs e)
+    {
+        var url = (sender as FrameworkElement)?.Tag as string;
+        OpenUrl(string.IsNullOrWhiteSpace(url) ? LauncherUpdateService.ReleasesUrl : url);
+    }
+
+    /// <summary>检查启动器自身更新：请求 GitHub Releases 最新版本并与当前版本比较。</summary>
+    private async void BtnCheckLauncherUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_checkingLauncherUpdate) return;
+        _checkingLauncherUpdate = true;
+        BtnCheckLauncherUpdate.IsEnabled = false;
+        BtnOpenRelease.Visibility = Visibility.Collapsed;
+        AboutUpdateStatus.Foreground = (Brush)FindResource("SubText");
+        AboutUpdateStatus.Text = "正在检查更新…";
+        try
+        {
+            var v = Assembly.GetExecutingAssembly().GetName().Version;
+            var cur = v is null ? "" : $"{v.Major}.{v.Minor}.{v.Build}";
+            var r = await LauncherUpdateService.CheckAsync(cur);
+            AboutUpdateStatus.Text = r.Message;
+            HintBar.Text = r.Message;
+            if (r.Ok && r.HasUpdate)
+            {
+                AboutUpdateStatus.Foreground = ThemePalette.AccentBrush;
+                BtnOpenRelease.Tag = r.ReleaseUrl;
+                BtnOpenRelease.Visibility = Visibility.Visible;
+            }
+            else if (!r.Ok)
+            {
+                AboutUpdateStatus.Foreground = (Brush)FindResource("Warn");
+            }
+        }
+        finally
+        {
+            BtnCheckLauncherUpdate.IsEnabled = true;
+            _checkingLauncherUpdate = false;
+        }
+    }
+
+    private void OpenUrl(string url)
+    {
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex)
+        {
+            Log.Write("打开链接失败: " + ex.Message);
+            HintBar.Text = "无法打开链接：" + ex.Message;
+        }
     }
 }

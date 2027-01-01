@@ -33,6 +33,7 @@
     <Compile Include="../PendingModService.cs" />
     <Compile Include="../ModDownloadService.cs" />
     <Compile Include="../UpdateCheckService.cs" />
+    <Compile Include="../LauncherUpdateService.cs" />
     <Compile Include="../SteamWorkshopDownloadService.cs" />
     <Compile Include="../NexusDownloadService.cs" />
     <Compile Include="../NexusBrowserService.cs" />

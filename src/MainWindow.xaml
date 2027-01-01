@@ -1225,11 +1225,11 @@
                                     <Button x:Name="BtnDeleteBackup" Content="删除选中版本"
                                             Style="{StaticResource DangerButton}" Height="28"
                                             IsEnabled="False" Click="BtnDeleteBackup_Click"
-                                            ToolTip="删除勾选的历史备份版本（不可恢复，不影响当前已安装的本体）" />
+                                            ToolTip="删除当前选中的历史备份版本（不可恢复，不影响当前已安装的本体）" />
                                     <Button x:Name="BtnSwitchVersion" Content="切换到选中版本"
                                             Style="{StaticResource PrimaryButton}" Height="28" Margin="8,0,0,0"
                                             IsEnabled="False" Click="BtnSwitchVersion_Click"
-                                            ToolTip="勾选一个历史备份版本，点击后把游戏本体切换回该版本" />
+                                            ToolTip="点击选中一个历史备份版本后，点击此按钮把游戏本体切换回该版本" />
                                 </StackPanel>
                             </Grid>
                             <ScrollViewer Grid.Row="1" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" beh:SmoothScroll.Enabled="True">
@@ -1241,12 +1241,18 @@
                                     <ItemsControl x:Name="BackupList">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border CornerRadius="7" BorderThickness="1" Padding="10,8" Margin="0,3"
-                                                        BorderBrush="{StaticResource Line}" SnapsToDevicePixels="True">
+                                                <Border CornerRadius="7" BorderThickness="1" Padding="12,8" Margin="0,3"
+                                                        SnapsToDevicePixels="True" Cursor="Hand"
+                                                        MouseLeftButtonDown="BackupRow_MouseLeftButtonDown"
+                                                        ToolTip="点击选中该版本，再用右侧按钮切换或删除">
                                                     <Border.Style>
                                                         <Style TargetType="Border">
                                                             <Setter Property="Background" Value="White" />
+                                                            <Setter Property="BorderBrush" Value="{StaticResource Line}" />
                                                             <Style.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter Property="Background" Value="{StaticResource Hover}" />
+                                                                </Trigger>
                                                                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                                     <Setter Property="Background"
                                                                             Value="{x:Static local:ThemePalette.AccentSoftBrush}" />
@@ -1258,17 +1264,10 @@
                                                     </Border.Style>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <RadioButton Grid.Column="0" GroupName="BackupGroup"
-                                                                     VerticalAlignment="Center"
-                                                                     IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                                     Checked="BackupRadio_Checked"
-                                                                     Visibility="{Binding IsCurrent, Converter={StaticResource InverseBoolToHidden}}"
-                                                                     ToolTip="选中后点右侧按钮切换到此版本" />
-                                                        <StackPanel Grid.Column="1" Margin="10,0,8,0"
+                                                        <StackPanel Grid.Column="0" Margin="0,0,8,0"
                                                                     VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Version}" FontSize="12.5"
                                                                        FontWeight="SemiBold"
@@ -1277,7 +1276,7 @@
                                                                        Foreground="{StaticResource SubText}"
                                                                        Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
-                                                        <Border Grid.Column="2" CornerRadius="4" Padding="6,2"
+                                                        <Border Grid.Column="1" CornerRadius="4" Padding="6,2"
                                                                 VerticalAlignment="Center"
                                                                 Background="{StaticResource Line}"
                                                                 Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVisibility}}">
@@ -1465,15 +1464,6 @@
                                                 Height="30" Margin="8,0,0,0" Click="BtnNexusLogout_Click"
                                                 ToolTip="已在网页退出登录、或换账号后，点这里让启动器不再认为本机已登录" />
                                     </StackPanel>
-
-                                    <TextBlock Text="或者：粘贴 nxm 下载链接（备用方式）" FontSize="12" FontWeight="SemiBold"
-                                               Foreground="{StaticResource Text}" Margin="0,16,0,0" />
-                                    <TextBlock Text="不想登录的话，可在网页点某个 Mod 的下载后，复制得到的 nxm:// 下载链接（含 key/expires/user_id）粘贴到下方。凭证跟文件绑定且会过期，换 Mod 或过期后需重新复制。"
-                                               Style="{StaticResource SettingHint}" Margin="0,4,0,8" />
-                                    <TextBox x:Name="NexusLinkBox" Height="30" FontSize="11.5"
-                                             Style="{StaticResource PlainTextBox}" VerticalContentAlignment="Center"
-                                             TextChanged="NexusLinkBox_TextChanged"
-                                             ToolTip="nxm://slaythespire2/mods/103/files/6496?key=...&amp;expires=...&amp;user_id=..." />
                                 </StackPanel>
                             </Border>
 
@@ -1558,9 +1548,7 @@
                             <Border Style="{StaticResource Card}" Padding="16,14">
                                 <StackPanel>
                                     <TextBlock Text="主题色" Style="{StaticResource SettingTitle}" />
-                                    <TextBlock Text="借鉴 PCL2 的主题配色，点击即时生效并记住选择，无需重启"
-                                               Style="{StaticResource SettingHint}" Margin="0,4,0,14" />
-                                    <WrapPanel x:Name="ThemeSwatches" />
+                                    <WrapPanel x:Name="ThemeSwatches" Margin="0,14,0,0" />
                                     <TextBlock x:Name="ThemeName" Text="龙猫蓝" FontSize="11.5"
                                                Foreground="{x:Static local:ThemePalette.AccentBrush}" Margin="0,12,0,0" />
                                 </StackPanel>
@@ -1568,8 +1556,6 @@
                             <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
                                 <StackPanel>
                                     <TextBlock Text="界面" Style="{StaticResource SettingTitle}" />
-                                    <TextBlock Text="浅色卡片风格 · 不透明窗口 + ClearType 字体渲染 · 高 DPI 自适应 · 窗口可自由拖拽缩放"
-                                               Style="{StaticResource SettingHint}" Margin="0,6,0,0" />
                                     <TextBlock Text="Mod 详情头图显示" FontSize="12" FontWeight="SemiBold"
                                                Foreground="{StaticResource Text}" Margin="0,14,0,0" />
                                     <TextBlock Text="正常：头图完整显示在顶部横幅；背景：头图铺满整个详情页做背景（文字叠加在图上）。"
@@ -1676,6 +1662,9 @@
                                                 Click="BtnRefreshLog_Click" Margin="6,0,0,0" />
                                         <Button Content="外部打开" Style="{StaticResource GhostButton}"
                                                 Click="BtnOpenLogExternal_Click" Margin="6,0,0,0" />
+                                        <Button Content="复制" Style="{StaticResource GhostButton}"
+                                                Click="BtnCopyLog_Click" Margin="6,0,0,0"
+                                                ToolTip="复制当前显示的日志内容到剪贴板" />
                                     </WrapPanel>
                                     <TextBox x:Name="LogViewBox" Style="{StaticResource PlainTextBox}"
                                              Height="190" Margin="0,8,0,0" IsReadOnly="True"
@@ -1712,45 +1701,94 @@
 
                     <!-- 关于 -->
                     <ScrollViewer x:Name="PanelAbout" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" beh:SmoothScroll.Enabled="True">
-                        <StackPanel>
-                            <Border Style="{StaticResource Card}" Padding="16,14">
+                        <StackPanel Margin="0,40,0,0">
+                            <Border Style="{StaticResource Card}" Padding="20,0,20,0">
                                 <StackPanel>
-                                    <TextBlock Text="关于启动器" Style="{StaticResource SettingTitle}" />
-                                    <Grid Margin="0,12,0,0">
+                                    <!-- 第 1 行：图标（居中，向上突出）+ 名称 + 版本 -->
+                                    <Border Width="76" Height="76" CornerRadius="19"
+                                            Background="{StaticResource AppLogoBrush}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Top"
+                                            Margin="0,-38,0,0">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270"
+                                                              Opacity="0.22" Color="#1C2532" />
+                                        </Border.Effect>
+                                        <TextBlock Text="&#x2207;" Foreground="White" FontSize="46" FontWeight="SemiBold"
+                                                   FontFamily="Cambria, Times New Roman, Georgia, serif"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Text="Slay the Spire 2 启动器" FontSize="17" FontWeight="SemiBold"
+                                               Foreground="{StaticResource Text}" HorizontalAlignment="Center"
+                                               Margin="0,14,0,0" />
+                                    <TextBlock x:Name="AboutLauncherVersion" Text="读取中…" FontSize="12"
+                                               Foreground="{StaticResource SubText}" HorizontalAlignment="Center"
+                                               Margin="0,4,0,16" />
+
+                                    <Border Height="1" Background="{StaticResource Line}" />
+
+                                    <!-- 第 2 行：作者 -->
+                                    <Grid Margin="0,12,0,12">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="140" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="启动器" FontSize="11.5" Foreground="{StaticResource SubText}" Margin="0,0,0,7" />
-                                        <TextBlock x:Name="AboutLauncherVersion" Grid.Row="0" Grid.Column="1" Text="读取中…" FontSize="11.5" Foreground="{StaticResource Text}" Margin="0,0,0,7" />
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="游戏版本" FontSize="11.5" Foreground="{StaticResource SubText}" Margin="0,0,0,7" />
-                                        <TextBlock x:Name="AboutGameVersion" Grid.Row="1" Grid.Column="1" Text="—" FontSize="11.5" Foreground="{StaticResource Text}" Margin="0,0,0,7" />
-                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="游戏引擎" FontSize="11.5" Foreground="{StaticResource SubText}" Margin="0,0,0,7" />
-                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Godot 4.5.1 · C# / .NET 9" FontSize="11.5" Foreground="{StaticResource Text}" Margin="0,0,0,7" />
-                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Mod 支持" FontSize="11.5" Foreground="{StaticResource SubText}" Margin="0,0,0,7" />
-                                        <TextBlock Grid.Row="3" Grid.Column="1" Text="游戏内置 ModManager（无需第三方加载器）" FontSize="11.5" Foreground="{StaticResource Text}" Margin="0,0,0,7" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="解压组件" FontSize="11.5" Foreground="{StaticResource SubText}" />
-                                        <TextBlock Grid.Row="4" Grid.Column="1" Text="7-Zip 26.05（LGPL），仅用于 .rar / .7z" FontSize="11.5" Foreground="{StaticResource Text}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="0" Text="作者" FontSize="12.5"
+                                                   Foreground="{StaticResource Text}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="WKAIYU" Style="{StaticResource GhostButton}"
+                                                Height="26" HorizontalAlignment="Left" Margin="-14,0,0,0"
+                                                Tag="https://github.com/WKAIYU" Click="BtnOpenAboutLink_Click"
+                                                ToolTip="打开作者 GitHub 主页" />
                                     </Grid>
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="文档" Style="{StaticResource SettingTitle}" />
-                                    <TextBlock Text="随绿色版一起放在游戏根目录" Style="{StaticResource SettingHint}" Margin="0,4,0,10" />
-                                    <WrapPanel>
-                                        <Button Content="使用说明" Style="{StaticResource GhostButton}" Click="BtnOpenDocs_Click" />
-                                        <Button Content="长期计划" Style="{StaticResource GhostButton}" Click="BtnOpenRoadmap_Click" Margin="6,0,0,0" />
-                                        <Button Content="许可信息" Style="{StaticResource GhostButton}" Click="BtnOpenLicense_Click" Margin="6,0,0,0" />
-                                        <Button Content="创建/修复桌面快捷方式" Style="{StaticResource GhostButton}" Click="BtnCreateShortcut_Click" Margin="6,0,0,0" />
-                                    </WrapPanel>
+
+                                    <Border Height="1" Background="{StaticResource Line}" />
+
+                                    <!-- 第 3 行：引用开源项目与鸣谢 -->
+                                    <Grid Margin="0,12,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="引用开源项目与鸣谢" FontSize="12.5"
+                                                   Foreground="{StaticResource Text}" VerticalAlignment="Top"
+                                                   Margin="0,5,0,0" />
+                                        <WrapPanel Grid.Column="1" Margin="-14,0,0,0">
+                                            <Button Content="7-Zip（LGPL）" Style="{StaticResource GhostButton}"
+                                                    Height="26" Tag="https://www.7-zip.org/" Click="BtnOpenAboutLink_Click" />
+                                            <Button Content="IconPark（Apache-2.0）" Style="{StaticResource GhostButton}"
+                                                    Height="26" Tag="https://github.com/bytedance/IconPark" Click="BtnOpenAboutLink_Click" />
+                                            <Button Content=".NET / WPF" Style="{StaticResource GhostButton}"
+                                                    Height="26" Tag="https://learn.microsoft.com/dotnet/desktop/wpf/" Click="BtnOpenAboutLink_Click" />
+                                            <Button Content="尖塔补给站" Style="{StaticResource GhostButton}"
+                                                    Height="26" Tag="https://workshop.apricityx.top/" Click="BtnOpenAboutLink_Click" />
+                                            <Button Content="Nexus Mods" Style="{StaticResource GhostButton}"
+                                                    Height="26" Tag="https://www.nexusmods.com/slaythespire2" Click="BtnOpenAboutLink_Click" />
+                                        </WrapPanel>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{StaticResource Line}" />
+
+                                    <!-- 第 4 行：检查更新 -->
+                                    <Grid Margin="0,12,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="检查更新" FontSize="12.5"
+                                                   Foreground="{StaticResource Text}" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button x:Name="BtnCheckLauncherUpdate" Content="检查更新"
+                                                        Style="{StaticResource PrimaryButton}" Height="30"
+                                                        Click="BtnCheckLauncherUpdate_Click" />
+                                                <Button x:Name="BtnOpenRelease" Content="前往下载" Style="{StaticResource GhostButton}"
+                                                        Height="30" Margin="8,0,0,0" Visibility="Collapsed"
+                                                        Click="BtnOpenRelease_Click" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="AboutUpdateStatus" Text="" FontSize="11.5"
+                                                       Foreground="{StaticResource SubText}" Margin="0,8,0,0"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Grid>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

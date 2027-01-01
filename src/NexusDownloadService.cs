@@ -81,16 +81,16 @@ public static class NexusDownloadService
         if (!cred.Valid)
         {
             if (!NexusBrowserService.IsLoggedIn())
-                return new Result { Message = "尚未登录 Nexus。请在设置里点「登录 Nexus」后重试，或粘贴 nxm 下载链接。" };
+                return new Result { Message = "尚未登录 Nexus。请在设置里点「登录 Nexus」后重试。" };
 
             string modId = string.IsNullOrEmpty(cred.ModId) ? currentModId : cred.ModId;
             if (string.IsNullOrWhiteSpace(modId))
-                return new Result { Message = "无法确定 Mod ID，请粘贴 nxm 下载链接。" };
+                return new Result { Message = "无法确定 Mod ID。" };
             // 从 API 拿该 Mod 主文件的 game-scoped file id
             string fileId = string.IsNullOrEmpty(cred.FileScopedId)
                 ? await GetPrimaryFileId(modId, apiKey, ct) : cred.FileScopedId;
             if (string.IsNullOrWhiteSpace(fileId))
-                return new Result { Message = "无法获取文件 ID，请确认已填写 Nexus API Key，或粘贴 nxm 下载链接。" };
+                return new Result { Message = "无法获取文件 ID，请确认已填写 Nexus API Key 并在设置里登录 Nexus。" };
 
             progress?.Report("后台浏览器正在获取下载地址…");
             var got = await NexusBrowserService.GetDownloadUrlAsync(modId, fileId, ct);
@@ -104,7 +104,7 @@ public static class NexusDownloadService
         try
         {
             if (!cred.Valid)
-                return new Result { Message = "Nexus 下载链接无效或未登录。请在设置里点「登录 Nexus」，或粘贴 nxm 下载链接。" };
+                return new Result { Message = "Nexus 下载链接无效或未登录。请在设置里点「登录 Nexus」后重试。" };
             if (cred.Expires < DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 return new Result { Message = "Nexus 下载链接已过期，请从网页重新点下载并复制新链接。" };
             if (string.IsNullOrWhiteSpace(apiKey))
