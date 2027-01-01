@@ -26,6 +26,9 @@ namespace Sts2Launcher;
 /// </summary>
 public static class ThemePalette
 {
+    /// <summary>自定义颜色的配置键（RGB 由配置里的 CustomAccentR/G/B 决定）。</summary>
+    public const string CustomKey = "custom";
+
     public static readonly (string Key, string Name, string Accent, string Dark, string Soft)[] All =
     {
         ("blue",   "龙猫蓝", "#1B7AD6", "#1467B8", "#E9F3FD"),
@@ -56,12 +59,18 @@ public static class ThemePalette
         return All[0];
     }
 
-    /// <summary>启动期调用：把绑定源设成配置中的主题色。</summary>
-    public static void Initialize(string? key) => SetAccent(key);
+    /// <summary>启动期调用：把绑定源设成配置中的主题色（支持内置主题与自定义 RGB）。</summary>
+    public static void Initialize(string? key, int customR = 27, int customG = 122, int customB = 214)
+        => SetAccent(key, customR, customG, customB);
 
     /// <summary>运行时换色：只改绑定源，三个 brush 与整个界面即时刷新。</summary>
-    public static void SetAccent(string? key)
+    public static void SetAccent(string? key, int customR = 27, int customG = 122, int customB = 214)
     {
+        if (key == CustomKey)
+        {
+            SetCustom(customR, customG, customB);
+            return;
+        }
         var t = Find(key);
         try
         {
@@ -74,6 +83,48 @@ public static class ThemePalette
         {
             Log.Write("主题换色失败: " + ex.Message + " (frozen=" + AccentBrush.IsFrozen + ")");
         }
+    }
+
+    /// <summary>自定义颜色：按 RGB 生成主题色、深色（用于强调文字）与浅色底（用于标签/高亮）。</summary>
+    public static void SetCustom(int r, int g, int b)
+    {
+        try
+        {
+            var (accent, dark, soft) = DeriveCustomColors(r, g, b);
+            var c = ThemeColors.Instance;
+            c.Accent = accent;
+            c.AccentDark = dark;
+            c.AccentSoft = soft;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("自定义主题色失败: " + ex.Message);
+        }
+    }
+
+    /// <summary>由 RGB 推导自定义主题的三个颜色（纯计算，便于测试）。</summary>
+    public static (Color Accent, Color Dark, Color Soft) DeriveCustomColors(int r, int g, int b)
+    {
+        r = Math.Clamp(r, 0, 255);
+        g = Math.Clamp(g, 0, 255);
+        b = Math.Clamp(b, 0, 255);
+        var accent = Color.FromRgb((byte)r, (byte)g, (byte)b);
+
+        // 深色：常规压暗到 82%；颜色很浅时再压到亮度 150，保证在浅底上的文字可读
+        double lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        double factor = lum > 150 ? 150.0 / Math.Max(1, lum) : 0.82;
+        var dark = Color.FromRgb(
+            (byte)Math.Round(r * factor),
+            (byte)Math.Round(g * factor),
+            (byte)Math.Round(b * factor));
+
+        // 浅色底：向白色混入 10% 主题色
+        var soft = Color.FromRgb(
+            (byte)Math.Round(255 - (255 - r) * 0.10),
+            (byte)Math.Round(255 - (255 - g) * 0.10),
+            (byte)Math.Round(255 - (255 - b) * 0.10));
+
+        return (accent, dark, soft);
     }
 
     private static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);

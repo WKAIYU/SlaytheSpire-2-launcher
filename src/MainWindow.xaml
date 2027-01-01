@@ -33,8 +33,14 @@
             <RowDefinition Height="48" />
             <RowDefinition Height="46" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="36" />
         </Grid.RowDefinitions>
+
+        <!-- 自定义背景层：只在内容区显示，叠一层浅色遮罩保证文字清晰 -->
+        <Grid x:Name="WindowBackgroundLayer" Grid.Row="2" Visibility="Collapsed" IsHitTestVisible="False">
+            <Image x:Name="WindowBackgroundImage" Stretch="UniformToFill"
+                   RenderOptions.BitmapScalingMode="HighQuality" />
+            <Border Background="#99F4F7FB" />
+        </Grid>
 
         <!-- ===== 标题栏 ===== -->
         <Border Grid.Row="0" Background="White"
@@ -1558,6 +1564,77 @@
                                     <WrapPanel x:Name="ThemeSwatches" Margin="0,14,0,0" />
                                     <TextBlock x:Name="ThemeName" Text="龙猫蓝" FontSize="11.5"
                                                Foreground="{x:Static local:ThemePalette.AccentBrush}" Margin="0,12,0,0" />
+
+                                    <!-- 自定义颜色（RGB 三个滑动条）：点击「彩色渐变」色块后展开 -->
+                                    <StackPanel x:Name="CustomColorPanel" Margin="0,14,0,0" Visibility="Collapsed">
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="20" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="42" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="R" FontSize="11.5" Foreground="{StaticResource SubText}"
+                                                       VerticalAlignment="Center" />
+                                            <Slider x:Name="CustomRSlider" Grid.Column="1" Minimum="0" Maximum="255"
+                                                    SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True"
+                                                    VerticalAlignment="Center" Margin="4,0,8,0"
+                                                    ValueChanged="CustomRgbSlider_ValueChanged" />
+                                            <TextBlock x:Name="CustomRValue" Grid.Column="2" Text="27" FontSize="11.5"
+                                                       Foreground="{StaticResource Text}" HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="20" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="42" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="G" FontSize="11.5" Foreground="{StaticResource SubText}"
+                                                       VerticalAlignment="Center" />
+                                            <Slider x:Name="CustomGSlider" Grid.Column="1" Minimum="0" Maximum="255"
+                                                    SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True"
+                                                    VerticalAlignment="Center" Margin="4,0,8,0"
+                                                    ValueChanged="CustomRgbSlider_ValueChanged" />
+                                            <TextBlock x:Name="CustomGValue" Grid.Column="2" Text="122" FontSize="11.5"
+                                                       Foreground="{StaticResource Text}" HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="20" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="42" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="B" FontSize="11.5" Foreground="{StaticResource SubText}"
+                                                       VerticalAlignment="Center" />
+                                            <Slider x:Name="CustomBSlider" Grid.Column="1" Minimum="0" Maximum="255"
+                                                    SmallChange="1" LargeChange="10" IsMoveToPointEnabled="True"
+                                                    VerticalAlignment="Center" Margin="4,0,8,0"
+                                                    ValueChanged="CustomRgbSlider_ValueChanged" />
+                                            <TextBlock x:Name="CustomBValue" Grid.Column="2" Text="214" FontSize="11.5"
+                                                       Foreground="{StaticResource Text}" HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="自定义背景" Style="{StaticResource SettingTitle}" />
+                                    <TextBlock Text="选择一张本地图片作为启动器内容区背景（自动铺满并叠浅色遮罩，保证文字清晰）。支持 jpg / png / bmp / gif / tif。"
+                                               Style="{StaticResource SettingHint}" Margin="0,4,0,10" TextWrapping="Wrap" />
+                                    <Border x:Name="BgPreviewHost" Height="96" CornerRadius="8" ClipToBounds="True"
+                                            Background="{StaticResource AppBg}" Visibility="Collapsed" Margin="0,0,0,10">
+                                        <Image x:Name="BgPreviewImage" Stretch="UniformToFill" />
+                                    </Border>
+                                    <WrapPanel>
+                                        <Button x:Name="BtnPickBackground" Content="选择背景图…" Style="{StaticResource PrimaryButton}"
+                                                Height="30" Click="BtnPickBackground_Click" />
+                                        <Button x:Name="BtnClearBackground" Content="清除背景" Style="{StaticResource GhostButton}"
+                                                Height="30" Margin="8,0,0,0" Click="BtnClearBackground_Click" />
+                                    </WrapPanel>
+                                    <TextBlock x:Name="BgPathText" Text="当前未设置自定义背景" FontSize="11.5"
+                                               Foreground="{StaticResource SubText}" Margin="0,10,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
@@ -1804,15 +1881,35 @@
             </Grid>
         </Grid>
 
-        <!-- ===== 底部状态条 ===== -->
-        <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource Line}"
-                BorderThickness="0,1,0,0">
-            <Grid Margin="24,0,16,0">
-                <TextBlock x:Name="HintBar" Text="就绪。" FontSize="11" Foreground="{StaticResource Text}"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                <TextBlock Text="不改动游戏本体与存档" FontSize="10.5" Foreground="{StaticResource SubText}"
-                           HorizontalAlignment="Right" VerticalAlignment="Center" />
+        <!-- ===== 侧边 Toast 通知（右下角）：深色粗竖线 + 图标 + 浅色底 ===== -->
+        <Border x:Name="ToastHost" Grid.Row="0" Grid.RowSpan="3"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Margin="0,0,22,20" MaxWidth="380" CornerRadius="8"
+                Background="#E9F3FD" BorderBrush="#BBD9F5" BorderThickness="1"
+                Visibility="Collapsed" Opacity="0" Panel.ZIndex="100"
+                IsHitTestVisible="False" RenderTransformOrigin="1,0.5">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="ToastShift" X="0" />
+            </Border.RenderTransform>
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270"
+                                  Opacity="0.18" Color="#1C2532" />
+            </Border.Effect>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="4" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="ToastBar" Grid.Column="0" CornerRadius="8,0,0,8" Background="#1B7AD6" />
+                <Path x:Name="ToastIcon" Grid.Column="1" Width="18" Height="18" Margin="12,12,0,12"
+                      Stretch="Uniform" StrokeThickness="1.8" Stroke="#1B7AD6" Fill="Transparent"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                      VerticalAlignment="Center" Data="{StaticResource IpInfo}" />
+                <TextBlock x:Name="ToastText" Grid.Column="2" Text="" FontSize="12"
+                           Foreground="{StaticResource Text}" Margin="10,11,14,11"
+                           TextWrapping="Wrap" VerticalAlignment="Center"
+                           MaxWidth="320" MaxHeight="110" TextTrimming="CharacterEllipsis" />
             </Grid>
         </Border>
     </Grid>

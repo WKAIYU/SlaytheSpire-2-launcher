@@ -25,6 +25,11 @@ public partial class MainWindow : Window
     private GameLauncher _launcher = null!;
     private bool _busy;
     private bool _loading = true;
+    // 原底部提示栏改为右下角侧边 Toast：保留 HintBar.Text = "..." 的写法，统一转成 Toast 通知
+    private readonly HintBarProxy _hintBarProxy;
+    private HintBarProxy HintBar => _hintBarProxy;
+    private DispatcherTimer? _notifyTimer;
+    private int _notifySeq;
     // 上次轮询到的游戏运行状态：外部启动/退出的游戏也要切换按钮、自动应用待生效 Mod 改动
     private bool _gameWasRunning;
     private DispatcherTimer? _gameWatcher;
@@ -61,6 +66,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _hintBarProxy = new HintBarProxy(msg => ShowToast(msg));
 
         // 关于页版本号改为运行时读程序集版本：以后只改 csproj 里的 <Version>，
         // 关于页就会自动跟着变，不会再出现写死旧版本号、发版忘改的情况。
@@ -251,7 +257,8 @@ public partial class MainWindow : Window
             new DoubleAnimation(10, 0, TimeSpan.FromMilliseconds(210)) { EasingFunction = ease });
     }
 
-    // ===== 主题色 =====
+    // 主题色 / 自定义颜色 / 自定义背景
+    private bool _syncingCustomColor;
 
     private void BuildThemeSwatches()
     {
@@ -269,11 +276,42 @@ public partial class MainWindow : Window
             swatch.Click += ThemeSwatch_Click;
             ThemeSwatches.Children.Add(swatch);
         }
+
+        // 彩色渐变色块：排在所有内置主题色后面，点击后展开 R/G/B 三个滑动条
+        var custom = new Button
+        {
+            Uid = ThemePalette.CustomKey,
+            Background = new LinearGradientBrush(new GradientStopCollection
+            {
+                new GradientStop((Color)ColorConverter.ConvertFromString("#FF3B30"), 0.00),
+                new GradientStop((Color)ColorConverter.ConvertFromString("#FF9500"), 0.18),
+                new GradientStop((Color)ColorConverter.ConvertFromString("#FFCC00"), 0.36),
+                new GradientStop((Color)ColorConverter.ConvertFromString("#34C759"), 0.54),
+                new GradientStop((Color)ColorConverter.ConvertFromString("#00C7BE"), 0.68),
+                new GradientStop((Color)ColorConverter.ConvertFromString("#1B7AD6"), 0.82),
+                new GradientStop((Color)ColorConverter.ConvertFromString("#8E5BD9"), 1.00),
+            }, new Point(0, 0), new Point(1, 1)),
+            Style = (Style)FindResource("ThemeSwatch"),
+            ToolTip = "自定义颜色（RGB）",
+            Margin = new Thickness(0, 0, 10, 8)
+        };
+        custom.Click += ThemeSwatch_Click;
+        ThemeSwatches.Children.Add(custom);
     }
 
     private void ThemeSwatch_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button b) return;
+        if (b.Uid == ThemePalette.CustomKey)
+        {
+            // 点彩色渐变色块：选中自定义颜色并展开三个 RGB 滑动条
+            _cfg.ThemeAccent = ThemePalette.CustomKey;
+            ThemePalette.SetCustom(_cfg.CustomAccentR, _cfg.CustomAccentG, _cfg.CustomAccentB);
+            ApplyTheme(ThemePalette.CustomKey);
+            ConfigService.Save(_cfg);
+            HintBar.Text = $"已切换到自定义颜色（#{_cfg.CustomAccentR:X2}{_cfg.CustomAccentG:X2}{_cfg.CustomAccentB:X2}）。";
+            return;
+        }
         var theme = ThemePalette.Find(b.Uid);
         // 就地改共享 brush 的 Color：所有 StaticResource 引用即时刷新，
         // 不重建窗口、不重启进程，窗口位置 / 大小 / 最大化状态 / 当前页面全部保持。
@@ -293,11 +331,257 @@ public partial class MainWindow : Window
 
     private void ApplyTheme(string key)
     {
+        if (key == ThemePalette.CustomKey)
+        {
+            _cfg.ThemeAccent = ThemePalette.CustomKey;
+            _syncingCustomColor = true;
+            CustomRSlider.Value = _cfg.CustomAccentR;
+            CustomGSlider.Value = _cfg.CustomAccentG;
+            CustomBSlider.Value = _cfg.CustomAccentB;
+            _syncingCustomColor = false;
+            CustomColorPanel.Visibility = Visibility.Visible;
+            ThemePalette.SetCustom(_cfg.CustomAccentR, _cfg.CustomAccentG, _cfg.CustomAccentB);
+            UpdateCustomColorLabels();
+            UpdateThemeSwatchActive();
+            return;
+        }
+
         var theme = ThemePalette.Find(key);
         _cfg.ThemeAccent = theme.Key;
         ThemeName.Text = theme.Name;
+        CustomColorPanel.Visibility = Visibility.Collapsed;
+        UpdateThemeSwatchActive();
+    }
+
+    private void UpdateThemeSwatchActive()
+    {
         foreach (var child in ThemeSwatches.Children)
-            if (child is Button b) b.Tag = b.Uid == theme.Key ? "active" : "";
+            if (child is Button b) b.Tag = b.Uid == _cfg.ThemeAccent ? "active" : "";
+    }
+
+    private void UpdateCustomColorLabels()
+    {
+        int r = _cfg.CustomAccentR, g = _cfg.CustomAccentG, b = _cfg.CustomAccentB;
+        CustomRValue.Text = r.ToString();
+        CustomGValue.Text = g.ToString();
+        CustomBValue.Text = b.ToString();
+        ThemeName.Text = $"自定义颜色（#{r:X2}{g:X2}{b:X2}）";
+    }
+
+    /// <summary>拖动任意一个 RGB 滑动条：实时改主题色并保存。</summary>
+    private void CustomRgbSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || _syncingCustomColor) return;
+        if (CustomRSlider == null || CustomGSlider == null || CustomBSlider == null) return;
+
+        _cfg.CustomAccentR = (int)Math.Round(CustomRSlider.Value);
+        _cfg.CustomAccentG = (int)Math.Round(CustomGSlider.Value);
+        _cfg.CustomAccentB = (int)Math.Round(CustomBSlider.Value);
+        _cfg.ThemeAccent = ThemePalette.CustomKey;
+        ThemePalette.SetCustom(_cfg.CustomAccentR, _cfg.CustomAccentG, _cfg.CustomAccentB);
+        UpdateCustomColorLabels();
+        UpdateThemeSwatchActive();
+        ConfigService.Save(_cfg);
+    }
+
+    // ===== 自定义背景 =====
+
+    private void ApplyCustomBackground()
+    {
+        try
+        {
+            var path = _cfg.CustomBackgroundPath;
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                WindowBackgroundImage.Source = null;
+                WindowBackgroundLayer.Visibility = Visibility.Collapsed;
+                BgPreviewImage.Source = null;
+                BgPreviewHost.Visibility = Visibility.Collapsed;
+                BgPathText.Text = string.IsNullOrWhiteSpace(path)
+                    ? "当前未设置自定义背景"
+                    : "背景图片不存在：" + path;
+                BtnClearBackground.IsEnabled = !string.IsNullOrWhiteSpace(path);
+                return;
+            }
+
+            var bmp = new System.Windows.Media.Imaging.BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            bmp.UriSource = new Uri(path, UriKind.Absolute);
+            bmp.DecodePixelWidth = 1600; // 控制内存占用，够铺满窗口即可
+            bmp.EndInit();
+            bmp.Freeze();
+
+            WindowBackgroundImage.Source = bmp;
+            WindowBackgroundLayer.Visibility = Visibility.Visible;
+            BgPreviewImage.Source = bmp;
+            BgPreviewHost.Visibility = Visibility.Visible;
+            BgPathText.Text = "当前背景：" + Path.GetFileName(path);
+            BtnClearBackground.IsEnabled = true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("加载自定义背景失败: " + ex.Message);
+            WindowBackgroundImage.Source = null;
+            WindowBackgroundLayer.Visibility = Visibility.Collapsed;
+            BgPreviewImage.Source = null;
+            BgPreviewHost.Visibility = Visibility.Collapsed;
+            BgPathText.Text = "加载背景失败：" + ex.Message;
+        }
+    }
+
+    private void BtnPickBackground_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择启动器背景图片",
+            Filter = "图片文件|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|所有文件|*.*",
+            CheckFileExists = true
+        };
+        if (!string.IsNullOrEmpty(_cfg.CustomBackgroundPath) && File.Exists(_cfg.CustomBackgroundPath))
+            dlg.InitialDirectory = Path.GetDirectoryName(_cfg.CustomBackgroundPath);
+        if (dlg.ShowDialog(this) != true) return;
+
+        _cfg.CustomBackgroundPath = dlg.FileName;
+        ConfigService.Save(_cfg);
+        ApplyCustomBackground();
+        HintBar.Text = "已设置自定义背景：" + Path.GetFileName(dlg.FileName);
+    }
+
+    private void BtnClearBackground_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_cfg.CustomBackgroundPath))
+        {
+            HintBar.Text = "当前没有设置自定义背景。";
+            return;
+        }
+        _cfg.CustomBackgroundPath = "";
+        ConfigService.Save(_cfg);
+        ApplyCustomBackground();
+        HintBar.Text = "已清除自定义背景。";
+    }
+
+    // ===== 右下角 Toast 通知 =====
+
+    private enum ToastKind { Info, Success, Warning, Error }
+
+    /// <summary>兼容原 HintBar.Text 赋值：写入后自动转成 Toast 通知。</summary>
+    private sealed class HintBarProxy
+    {
+        private readonly Action<string> _show;
+        private string _last = "";
+        public HintBarProxy(Action<string> show) => _show = show;
+        public string Text
+        {
+            get => _last;
+            set
+            {
+                if (string.IsNullOrWhiteSpace(value)) return;
+                _last = value;
+                _show(value);
+            }
+        }
+    }
+
+    private static ToastKind InferToastKind(string message)
+    {
+        if (message.Contains("请先") || message.Contains("正在运行") || message.Contains("未填写")
+            || message.Contains("注意") || message.Contains("请稍候") || message.Contains("需要")
+            || message.Contains("暂不可用") || message.Contains("未配置") || message.Contains("未完成")
+            || message.Contains("无需") || message.Contains("没有"))
+            return ToastKind.Warning;
+
+        if (message.Contains("失败") || message.Contains("错误") || message.Contains("异常")
+            || message.Contains("无效") || message.Contains("无法") || message.Contains("找不到")
+            || message.Contains("未找到") || message.Contains("不可用"))
+            return ToastKind.Error;
+
+        if (message.Contains("已") || message.Contains("完成") || message.Contains("成功")
+            || message.Contains("正常"))
+            return ToastKind.Success;
+
+        return ToastKind.Info;
+    }
+
+    /// <summary>显示一条右下角 Toast：深色粗竖线 + 图标 + 匹配色浅底，带弹出与离场动画。</summary>
+    private void ShowToast(string message, ToastKind? kind = null)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ShowToast(message, kind)));
+            return;
+        }
+
+        message = message.Trim();
+        var k = kind ?? InferToastKind(message);
+
+        string barHex, bgHex, borderHex, iconKey;
+        switch (k)
+        {
+            case ToastKind.Success:
+                barHex = "#15803D"; bgHex = "#E8F7EE"; borderHex = "#B7E0C5"; iconKey = "IpCheck";
+                break;
+            case ToastKind.Warning:
+                barHex = "#B45309"; bgHex = "#FFF5E7"; borderHex = "#F2D3A4"; iconKey = "IpCaution";
+                break;
+            case ToastKind.Error:
+                barHex = "#B91C1C"; bgHex = "#FDECEC"; borderHex = "#F3B9B9"; iconKey = "IpCaution";
+                break;
+            default:
+                barHex = "#1B7AD6"; bgHex = "#E9F3FD"; borderHex = "#BBD9F5"; iconKey = "IpInfo";
+                break;
+        }
+
+        var barBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(barHex));
+        ToastHost.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(bgHex));
+        ToastHost.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(borderHex));
+        ToastBar.Background = barBrush;
+        ToastIcon.Stroke = barBrush;
+        if (TryFindResource(iconKey) is Geometry geo) ToastIcon.Data = geo;
+        ToastText.Text = message;
+
+        // 取消可能还在进行的离场动画，重新弹入
+        int seq = ++_notifySeq;
+        ToastHost.Visibility = Visibility.Visible;
+        ToastHost.BeginAnimation(UIElement.OpacityProperty, null);
+        ToastShift.BeginAnimation(TranslateTransform.XProperty, null);
+
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ToastHost.BeginAnimation(UIElement.OpacityProperty,
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+        ToastShift.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(48, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+
+        if (_notifyTimer == null)
+        {
+            _notifyTimer = new DispatcherTimer();
+            _notifyTimer.Tick += (_, _) =>
+            {
+                _notifyTimer!.Stop();
+                HideToast();
+            };
+        }
+        _notifyTimer.Stop();
+        _notifyTimer.Interval = TimeSpan.FromMilliseconds(
+            k == ToastKind.Error ? 4600 : k == ToastKind.Warning ? 3800 : 3000);
+        _notifyTimer.Start();
+    }
+
+    private void HideToast()
+    {
+        if (ToastHost.Visibility != Visibility.Visible) return;
+        int seq = _notifySeq;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var fade = new DoubleAnimation(ToastHost.Opacity, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease };
+        fade.Completed += (_, _) =>
+        {
+            if (seq == _notifySeq && ToastHost.Opacity < 0.05)
+                ToastHost.Visibility = Visibility.Collapsed;
+        };
+        ToastHost.BeginAnimation(UIElement.OpacityProperty, fade);
+        ToastShift.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(0, 36, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
     }
 
     // ===== 生命周期 =====
@@ -381,6 +665,7 @@ public partial class MainWindow : Window
 
         BuildThemeSwatches();
         ApplyTheme(_cfg.ThemeAccent);
+        ApplyCustomBackground();
         SetActivePage(_cfg.ActivePage);
         SetActiveSettingsTab(_cfg.ActiveSettingsTab);
         _loading = false;
@@ -2170,8 +2455,10 @@ public partial class MainWindow : Window
             {
                 // 配置本身也被恢复了，必须重新读取，否则关闭窗口时旧配置会写回去
                 _cfg = ConfigService.Load();
-                ThemePalette.SetAccent(_cfg.ThemeAccent);
+                ThemePalette.SetAccent(_cfg.ThemeAccent,
+                    _cfg.CustomAccentR, _cfg.CustomAccentG, _cfg.CustomAccentB);
                 ApplyTheme(_cfg.ThemeAccent);
+                ApplyCustomBackground();
                 Refresh();
                 HintBar.Text = "用户数据已恢复；配置已重新读取，必要时重启启动器使全部设置生效。";
             }

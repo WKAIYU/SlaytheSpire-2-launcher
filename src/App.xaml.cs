@@ -56,7 +56,9 @@ public partial class App : Application
             Paths.EnsureDirs();
             VanillaGuard.SelfHeal();
             // 窗口创建前把静态 brush 设成配置里的主题色（x:Static 会在解析 XAML 时取到同一对象）
-            ThemePalette.Initialize(ConfigService.Load().ThemeAccent);
+            var initCfg = ConfigService.Load();
+            ThemePalette.Initialize(initCfg.ThemeAccent,
+                initCfg.CustomAccentR, initCfg.CustomAccentG, initCfg.CustomAccentB);
         }
         catch (Exception ex)
         {

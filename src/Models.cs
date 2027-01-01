@@ -128,6 +128,14 @@ public sealed class LauncherConfig
     public double WindowHeight { get; set; } = 660;
     public string WindowStateName { get; set; } = "Normal";
     public string ThemeAccent { get; set; } = "blue";
+
+    /// <summary>自定义主题色（ThemeAccent == "custom" 时生效）：RGB 三个分量 0-255。</summary>
+    public int CustomAccentR { get; set; } = 27;
+    public int CustomAccentG { get; set; } = 122;
+    public int CustomAccentB { get; set; } = 214;
+
+    /// <summary>个性化里自定义的启动器内容区背景图路径；为空表示用默认浅色背景。</summary>
+    public string CustomBackgroundPath { get; set; } = "";
     public string ActivePage { get; set; } = "start";
     public string ActiveSettingsTab { get; set; } = "general";
 

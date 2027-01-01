@@ -1812,6 +1812,21 @@ Console.WriteLine("\n[1.9.32 · 尖塔补给站健康检查改用 /health 状态
     Check("无法识别页面内容时抛异常", threw);
 }
 
+Console.WriteLine("\n[1.9.33 · 自定义颜色推导]");
+{
+    var (accent, dark, soft) = ThemePalette.DeriveCustomColors(255, 0, 128);
+    Check("自定义颜色：主色就是输入的 RGB", accent.R == 255 && accent.G == 0 && accent.B == 128,
+          $"{accent.R},{accent.G},{accent.B}");
+    Check("自定义颜色：深色比主色暗", dark.R < accent.R && dark.B < accent.B, $"{dark.R},{dark.G},{dark.B}");
+    Check("自定义颜色：浅色底接近白色且带主题色倾向", soft.R > 240 && soft.G > 220 && soft.B > 240 && soft.B < 255,
+          $"{soft.R},{soft.G},{soft.B}");
+    var (_, lightDark, _) = ThemePalette.DeriveCustomColors(255, 255, 255);
+    double lum = 0.299 * lightDark.R + 0.587 * lightDark.G + 0.114 * lightDark.B;
+    Check("自定义颜色：极浅颜色时深色自动压暗保证可读", lum <= 152, $"lum={lum:F1}");
+    var (clamped, _, _) = ThemePalette.DeriveCustomColors(999, -5, 128);
+    Check("自定义颜色：越界 RGB 自动夹到 0-255", clamped.R == 255 && clamped.G == 0 && clamped.B == 128);
+}
+
 Console.WriteLine($"\n结果：{pass} 通过 / {fail} 失败");
 return fail == 0 ? 0 : 1;
 
